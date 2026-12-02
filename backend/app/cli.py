@@ -1,4 +1,5 @@
 import argparse
+import json
 import time
 from pathlib import Path
 
@@ -10,8 +11,24 @@ from app.config import settings
 
 def main():
     parser = argparse.ArgumentParser(description="CampusComp starter tools")
-    parser.add_argument("command", choices=["migrate", "init-demo", "import-fixtures", "run-cycle", "worker"])
+    parser.add_argument(
+        "command", choices=["migrate", "init-demo", "import-fixtures", "run-cycle", "worker", "review-notice"],
+    )
+    parser.add_argument("notice_file", nargs="?", type=Path, help="review-notice 接收的公告 JSON 文件")
     args = parser.parse_args()
+    if args.command == "review-notice":
+        if args.notice_file is None:
+            parser.error("review-notice 需要提供公告 JSON 文件")
+        from app.crawlers.review import review_notice
+        registry = Path(__file__).resolve().parents[2] / "docs" / "sources" / "registry.csv"
+        try:
+            notice = review_notice(args.notice_file, registry)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        print(json.dumps(notice, ensure_ascii=False, indent=2))
+        return
+    if args.notice_file is not None:
+        parser.error("只有 review-notice 接收公告文件")
     if args.command in {"migrate", "init-demo"}:
         root = Path(__file__).resolve().parents[1]
         config = Config(str(root / "alembic.ini"))
