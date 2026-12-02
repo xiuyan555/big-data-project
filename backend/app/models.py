@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import ForeignKey, String, Boolean, Integer, Enum, DateTime
 
 from app.db import Base, utcnow
@@ -122,6 +122,27 @@ class Competition(Base):
     review_status: Mapped[str] = mapped_column(String(20), default="pending")
     version: Mapped[int] = mapped_column(default=1)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    calendar_entries: Mapped[list["CalendarEntry"]] = relationship(
+        lazy="selectin", order_by="CalendarEntry.id",
+    )
+
+
+class CalendarEntry(Base):
+    __tablename__ = "calendar_entries"
+    __table_args__ = (UniqueConstraint("competition_id", "kind", name="uq_calendar_competition_kind"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    competition_id: Mapped[int] = mapped_column(ForeignKey("competitions.id"))
+    kind: Mapped[str] = mapped_column(String(30))
+    label: Mapped[str] = mapped_column(String(120))
+    scope: Mapped[str] = mapped_column(String(120))
+    deadline_precision: Mapped[str] = mapped_column(String(20))
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deadline_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    source_url: Mapped[str] = mapped_column(String(600))
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict)
+    previous_deadline_precision: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    previous_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    previous_deadline_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class Subscription(Base):
@@ -130,6 +151,10 @@ class Subscription(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     competition_id: Mapped[int] = mapped_column(ForeignKey("competitions.id"))
+    milestone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("calendar_entries.id", name="fk_subscriptions_milestone_id_calendar_entries"),
+        nullable=True,
+    )
     lead_hours: Mapped[int] = mapped_column(default=24)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     version: Mapped[int] = mapped_column(default=1)

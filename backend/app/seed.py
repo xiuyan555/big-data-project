@@ -1,15 +1,27 @@
+from datetime import timedelta
+
 from sqlalchemy import select
 
 from app.config import settings
 from app.crawlers.fixture import FixtureAdapter
 from app.db import SessionLocal
-from app.models import Profile, Source, User
+from app.models import CalendarEntry, Profile, Source, User
 from app.security import hash_password
 from app.services.ingestion import ingest_notice
 
 DEMO_CREDENTIALS = {
     "student": "CampusComp-demo-2026!",
     "admin": "CampusComp-admin-2026!",
+}
+
+DEMO_CALENDAR_ENTRIES = {
+    "data-lab": (
+        ("school_selection", "校内选拔截止", "演示大学", "date", 5),
+        ("competition_schedule", "比赛日程", "演示总决赛", "datetime", 24),
+    ),
+    "design-future": (
+        ("school_selection", "校内选拔截止", "演示大学", "datetime", 8),
+    ),
 }
 
 
@@ -33,7 +45,22 @@ def seed_demo(session_factory=SessionLocal) -> dict:
             db.flush()
         changed = 0
         # Anchor survives restarts, so an import does not silently move deadlines every day.
-        for payload in FixtureAdapter(source.created_at).collect():
-            _, updated = ingest_notice(db, source, payload, approve_demo=True)
+        adapter = FixtureAdapter(source.created_at)
+        for payload in adapter.collect():
+            competition, updated = ingest_notice(db, source, payload, approve_demo=True)
             changed += int(updated)
+            existing_kinds = {entry.kind for entry in competition.calendar_entries}
+            for kind, label, scope, precision, days in DEMO_CALENDAR_ENTRIES.get(competition.external_key, ()):
+                if kind in existing_kinds:
+                    continue
+                deadline = adapter.anchor + timedelta(days=days)
+                deadline_at = deadline if precision == "datetime" else None
+                deadline_date = deadline.date().isoformat() if precision == "date" else None
+                deadline_text = deadline_at.isoformat() if deadline_at else deadline_date
+                competition.calendar_entries.append(CalendarEntry(
+                    kind=kind, label=label, scope=scope, deadline_precision=precision,
+                    deadline_at=deadline_at, deadline_date=deadline_date,
+                    source_url=competition.source_url,
+                    evidence={"quote": f"合成通知：{scope}{label}为 {deadline_text}", "origin": "bundled_fixture"},
+                ))
     return {"imported_or_updated": changed, "dataset": "synthetic_only", "network_requests": 0}

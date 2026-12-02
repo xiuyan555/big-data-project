@@ -2,15 +2,19 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { request, sessionToken } from './api'
 import CompetitionCard from './components/CompetitionCard.vue'
-import { exactDeadline, matchesDeadline, type DeadlineFilter } from './deadlines'
+import CompetitionTimeline from './components/CompetitionTimeline.vue'
+import { matchesDeadline, type DeadlineFilter } from './deadlines'
+import CalendarView from './views/CalendarView.vue'
 import ProfileView from './views/ProfileView.vue'
-import type { Competition, Notification, Profile, Recommendation, Source, Subscription, User } from './types'
+import type { CalendarKind } from './calendar'
+import type { Competition, DeadlineChange, DeadlineFields, Notification, Profile, Recommendation, Source, Subscription, User } from './types'
 
 const defaultLeadHours = 24
 const maximumLeadHours = 720
-const view = ref('discover')
+const view = ref('calendar')
 const user = ref<User | null>(null)
 const competitions = ref<Competition[]>([])
+const calendarCompetitions = ref<Competition[]>([])
 const subscriptions = ref<Subscription[]>([])
 const notifications = ref<Notification[]>([])
 const recommendations = ref<Recommendation[]>([])
@@ -27,10 +31,13 @@ const category = ref('全部')
 const deadlineFilter = ref<DeadlineFilter>('all')
 const now = ref(Date.now())
 const selected = ref<Competition | null>(null)
+const selectedNode = ref<number | 'schedule' | null>()
+const reminderMilestone = ref<number | null>(null)
 const leadHours = ref<number | ''>(defaultLeadHours)
 const leadInput = ref<HTMLInputElement | null>(null)
 const subscriptionMessage = ref('')
 const subscriptionError = ref('')
+const scheduleError = ref('')
 const loginOpen = ref(false)
 const loginName = ref('')
 const loginPassword = ref('')
@@ -38,6 +45,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
 let deadlineTimer: ReturnType<typeof setInterval> | undefined
 
 const navItems = computed(() => [
+  { key: 'calendar', icon: '▦', title: '竞赛日历' },
   { key: 'discover', icon: '◈', title: '赛事广场' },
   { key: 'recommend', icon: '✦', title: '为你推荐' },
   { key: 'saved', icon: '▧', title: '我的订阅' },
@@ -56,27 +64,49 @@ const visible = computed(() => {
 })
 const hasFilters = computed(() => Boolean(query.value.trim()) || category.value !== '全部' || deadlineFilter.value !== 'all')
 const unread = computed(() => notifications.value.filter(item => !item.read).length)
-const pageTitle = computed(() => navItems.value.find(item => item.key === view.value)?.title ?? '赛事广场')
+const pageTitle = computed(() => navItems.value.find(item => item.key === view.value)?.title ?? '竞赛日历')
 const isSubscribed = (id: number) => subscriptions.value.some(item => item.competition.id === id)
 const selectedSubscription = computed(() => subscriptions.value.find(item => item.competition.id === selected.value?.id))
+const selectedRecommendation = computed(() => recommendations.value.find(item => item.competition.id === selected.value?.id))
+const schoolDeadlines = computed(() => (selected.value?.calendar_entries ?? []).filter(entry => entry.kind === 'school_selection'))
+const selectedDeadline = computed(() => schoolDeadlines.value.find(entry => entry.id === reminderMilestone.value) ?? selected.value)
+const canSubscribe = computed(() => selected.value?.status === 'open' && !!selectedDeadline.value && !deadlinePassed(selectedDeadline.value))
+const canEditSchedule = computed(() => demoMode.value && user.value?.role === 'admin' && !!selected.value?.is_demo)
+const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
+
+function deadlinePassed(entry: DeadlineFields) {
+  if (entry.deadline_precision === 'datetime' && entry.deadline_at) return Date.parse(entry.deadline_at) <= now.value
+  if (entry.deadline_precision === 'date' && entry.deadline_date) return entry.deadline_date < beijingDate.format(now.value)
+  return false
+}
+
+function reminderTarget(item: Subscription) {
+  return item.competition.calendar_entries?.find(entry => entry.id === item.milestone_id) ?? item.competition
+}
 
 function resetFilters() {
   query.value = ''
   category.value = '全部'
   deadlineFilter.value = 'all'
 }
-function openDetails(item: Competition) {
+function openDetails(item: Competition, milestoneId?: number | null, kind?: CalendarKind) {
+  const saved = subscriptions.value.find(subscription => subscription.competition.id === item.id)
   selected.value = item
-  leadHours.value = defaultLeadHours
+  selectedNode.value = kind === 'competition_schedule' && milestoneId === null ? 'schedule' : milestoneId
+  const requestedMilestone = item.calendar_entries?.find(entry => entry.id === milestoneId)
+  reminderMilestone.value = (milestoneId === null && kind !== 'competition_schedule') || requestedMilestone?.kind === 'school_selection'
+    ? milestoneId ?? null : saved?.milestone_id ?? null
+  leadHours.value = saved?.lead_hours ?? defaultLeadHours
   subscriptionMessage.value = ''
   subscriptionError.value = ''
+  scheduleError.value = ''
 }
 function closeDetails() {
   if (!busy.value) selected.value = null
 }
-function openSubscription(item: Competition) {
+function openSubscription(item: Competition, milestoneId?: number | null) {
   if (busy.value) return
-  openDetails(item)
+  openDetails(item, milestoneId)
   if (!user.value) loginOpen.value = true
   else void nextTick(() => leadInput.value?.focus())
 }
@@ -103,7 +133,14 @@ async function refreshPrivate() {
     ;[sources.value, status.value] = await Promise.all([request<Source[]>('/admin/sources'), request<Record<string, string | number>>('/admin/status')])
   }
 }
-async function refreshPublic() { competitions.value = await request<Competition[]>('/competitions') }
+async function refreshPublic() {
+  const [active, calendar] = await Promise.all([
+    request<Competition[]>('/competitions'),
+    request<Competition[]>('/competitions?include_expired=true'),
+  ])
+  competitions.value = active
+  calendarCompetitions.value = calendar
+}
 async function signIn(username: string, password: string) {
   const result = await request<{ access_token: string; user: User }>('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
   sessionToken.set(result.access_token); user.value = result.user
@@ -122,12 +159,13 @@ async function logout() {
     try { await request('/auth/logout', { method: 'POST' }) }
     finally {
       sessionToken.clear(); user.value = null; profile.value = null; subscriptions.value = []
-      notifications.value = []; recommendations.value = []; sources.value = []; status.value = {}; view.value = 'discover'
+      notifications.value = []; recommendations.value = []; sources.value = []; status.value = {}
+      if (view.value === 'admin') view.value = 'calendar'
     }
   })
 }
 function subscribe(item: Competition) {
-  if (!user.value || busy.value || isSubscribed(item.id)) return
+  if (!user.value || busy.value || !canSubscribe.value) return
   const hours = leadHours.value
   if (typeof hours !== 'number' || !Number.isInteger(hours) || hours < 1 || hours > maximumLeadHours) {
     subscriptionError.value = `请输入 1 至 ${maximumLeadHours} 之间的整数。`
@@ -135,16 +173,19 @@ function subscribe(item: Competition) {
   }
   subscriptionError.value = ''
   perform(async () => {
-    let result: { id: number; reminder_scheduled: boolean }
+    let result: { id: number; reminder_scheduled: boolean; milestone_id: number | null }
     try {
       result = await request('/me/subscriptions', {
-        method: 'POST', body: JSON.stringify({ competition_id: item.id, lead_hours: hours }),
+        method: 'POST', body: JSON.stringify({ competition_id: item.id, lead_hours: hours, milestone_id: reminderMilestone.value }),
       })
     } catch (problem) {
       subscriptionError.value = problem instanceof Error ? problem.message : '订阅提交失败，请稍后重试。'
       return
     }
-    subscriptions.value = [...subscriptions.value, { id: result.id, lead_hours: hours, competition: item }]
+    subscriptions.value = [
+      ...subscriptions.value.filter(subscription => subscription.id !== result.id),
+      { id: result.id, lead_hours: hours, competition: item, milestone_id: result.milestone_id },
+    ]
     subscriptionMessage.value = result.reminder_scheduled
       ? `订阅已保存。已安排截止前 ${hours} 小时的站内提醒。`
       : '订阅已保存。暂无可安排的未来精确提醒。'
@@ -168,13 +209,25 @@ function readNote(id: number) {
 function adminAction(path: string) {
   perform(async () => { const result = await request<Record<string, unknown>>(`/admin/${path}`, { method: 'POST' }); await refreshPublic(); await refreshPrivate(); showToast(`处理完成：${JSON.stringify(result)}`) })
 }
-function precisionLabel(value: string): string {
-  return ({ datetime: '精确时间', date: '仅日期，不推测具体时刻', unknown: '未知，不生成精确提醒' } as Record<string, string>)[value] ?? '未知'
+function publishSchedule(milestoneId: number | null, change: DeadlineChange) {
+  if (!selected.value || !canEditSchedule.value) return
+  const suffix = milestoneId === null ? 'deadline' : `calendar-entries/${milestoneId}`
+  const url = `/admin/competitions/${selected.value.id}/${suffix}`
+  scheduleError.value = ''
+  perform(async () => {
+    try {
+      selected.value = await request<Competition>(url, { method: 'PATCH', body: JSON.stringify(change) })
+    } catch (problem) {
+      scheduleError.value = problem instanceof Error ? problem.message : '调整失败，请稍后重试。'
+      return
+    }
+    await Promise.all([refreshPublic(), refreshPrivate()])
+    showToast('改期已发布。订阅提醒已按最新时间核对。')
+  })
 }
-function deadlineLabel(item: Competition): string {
-  const timestamp = exactDeadline(item)
-  if (timestamp !== null) return new Date(timestamp).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) + '（北京时间）'
-  return (item.deadline_precision === 'date' && item.deadline_date) || '未公布'
+
+function refreshCalendar() {
+  perform(async () => { await Promise.all([refreshPublic(), refreshPrivate()]) })
 }
 onMounted(async () => {
   deadlineTimer = setInterval(() => { now.value = Date.now() }, 60_000)
@@ -198,7 +251,7 @@ onUnmounted(() => {
 <template>
   <div class="app-layout">
     <aside class="sidebar">
-      <a class="brand" href="#" @click.prevent="view = 'discover'"><img src="/favicon.svg" alt="" /><div><strong>赛知<span> AI</span></strong><small>CAMPUSCOMP</small></div></a>
+      <a class="brand" href="#" @click.prevent="view = 'calendar'"><img src="/favicon.svg" alt="" /><div><strong>赛知<span> AI</span></strong><small>CAMPUSCOMP</small></div></a>
       <div class="workspace-label">你的校园竞赛助手</div>
       <nav aria-label="主导航"><button v-for="item in navItems" :key="item.key" :class="['nav-item', { active: view === item.key }]" @click="view = item.key"><span class="nav-icon">{{ item.icon }}</span>{{ item.title }}<b v-if="item.key === 'notifications' && unread">{{ unread }}</b></button></nav>
       <div class="sidebar-note"><span class="tiny-star">✦</span><strong>机会，与你有关。</strong><p>从了解一场比赛，<br />到认真迈出下一步。</p><button @click="view = 'profile'">完善我的画像 <span>↗</span></button></div>
@@ -211,6 +264,19 @@ onUnmounted(() => {
         <div v-if="demoMode" class="demo-banner"><span>演示模式</span> 全部赛事为合成数据，用于团队开发与验收，不提供真实报名。<div class="demo-links"><button :disabled="busy" @click="demoLogin('student')">学生体验</button><button :disabled="busy" @click="demoLogin('admin')">管理员体验</button></div></div>
         <div v-if="error" class="error-banner" role="alert">{{ error }}<button aria-label="关闭错误提示" @click="error = ''">×</button></div>
         <div v-if="loading" class="empty-panel">正在准备赛事信息…</div>
+
+        <CalendarView
+          v-else-if="view === 'calendar'"
+          :competitions="calendarCompetitions"
+          :subscriptions="subscriptions"
+          :recommendations="recommendations"
+          :signed-in="!!user"
+          :loading="busy"
+          @detail="openDetails"
+          @subscribe="openSubscription"
+          @login="loginOpen = true"
+          @refresh="refreshCalendar"
+        />
 
         <template v-else-if="view === 'discover'">
           <section class="hero"><div class="hero-copy"><span class="eyebrow">MAKE YOUR NEXT MOVE</span><h1>下一场比赛，<br />找到与你有关的机会。</h1><p>看清报名要求，了解匹配理由，<br class="mobile-only" />让重要的截止时间有迹可循。</p><button class="button button-primary" @click="view = user ? 'recommend' : 'profile'">探索我的推荐 <span>↗</span></button></div><div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-spark">✦</div><div class="art-card art-card-one"><span>YOUR NEXT</span><strong>possibility.</strong><i>↗</i></div><div class="art-card art-card-two"><span>⌁</span> 为兴趣找到方向</div><div class="art-dot"></div></div></section>
@@ -250,7 +316,7 @@ onUnmounted(() => {
               <div>
                 <span class="eyebrow">{{ item.competition.category }}</span>
                 <h3><button class="title-button" @click="openDetails(item.competition)">{{ item.competition.title }}</button></h3>
-                <p>已保存提前量 {{ item.lead_hours }} 小时<span v-if="exactDeadline(item.competition) === null"> · 暂无精确提醒</span></p>
+                <p>{{ item.milestone_id ? '校内选拔' : '主办方报名' }} · 已保存提前量 {{ item.lead_hours }} 小时<span v-if="reminderTarget(item).deadline_precision !== 'datetime'"> · 暂无精确提醒</span></p>
               </div>
               <button class="button button-outline" :disabled="busy" @click="unsubscribe(item.id)">取消订阅</button>
             </article>
@@ -277,23 +343,46 @@ onUnmounted(() => {
           <dt>主办方</dt><dd>{{ selected.organizer }}</dd>
           <dt>培养层次</dt><dd>{{ selected.allowed_levels.join('、') || '待确认' }}</dd>
           <dt>专业限制</dt><dd>{{ selected.allowed_majors.join('、') || '未列出限制，请核对原文' }}</dd>
-          <dt>截止信息</dt><dd>{{ deadlineLabel(selected) }}</dd>
-          <dt>时间精度</dt><dd>{{ precisionLabel(selected.deadline_precision) }}</dd>
+          <template v-if="selected.allowed_school"><dt>适用学校</dt><dd>{{ selected.allowed_school }}</dd></template>
+          <dt>公告版本</dt><dd>第 {{ selected.version }} 版</dd>
         </dl>
+        <div v-if="selectedRecommendation" class="info-banner detail-recommendation">
+          <strong>{{ selectedRecommendation.qualification }}</strong>
+          <p v-if="selectedRecommendation.reasons.length">推荐理由：{{ selectedRecommendation.reasons[0]?.text }}</p>
+          <p v-if="selectedRecommendation.warnings.length">{{ selectedRecommendation.warnings[0] }}</p>
+        </div>
+        <CompetitionTimeline
+          :competition="selected"
+          :selected-key="selectedNode"
+          :can-edit="canEditSchedule"
+          :busy="busy"
+          :error="scheduleError"
+          @publish="publishSchedule"
+        />
         <h3>来源证据</h3>
-        <div v-for="(evidence, key) in selected.evidence" :key="key" class="evidence-block"><span>{{ key }} · {{ evidence.origin }}</span><blockquote>{{ evidence.quote }}</blockquote></div>
+        <template v-for="(evidence, key) in selected.evidence" :key="key">
+          <div v-if="key !== 'deadline'" class="evidence-block"><blockquote>{{ evidence.quote }}</blockquote></div>
+        </template>
         <p class="source-url">{{ selected.is_demo ? '演示占位地址（非报名入口）' : '来源地址' }}<br /><code v-if="selected.is_demo">{{ selected.source_url }}</code><a v-else :href="selected.source_url" target="_blank" rel="noopener noreferrer">查看原始通知 ↗</a></p>
-        <p v-if="selectedSubscription" class="subscription-feedback">{{ subscriptionMessage || `已订阅。已保存提前量 ${selectedSubscription.lead_hours} 小时。` }}</p>
-        <form v-else-if="user" class="subscription-form" @submit.prevent="subscribe(selected)">
+        <p v-if="selectedSubscription" class="subscription-feedback" role="status">{{ subscriptionMessage || `已订阅。已保存提前量 ${selectedSubscription.lead_hours} 小时。` }}</p>
+        <form v-if="user && selected.status === 'open' && (canSubscribe || schoolDeadlines.length)" class="subscription-form" @submit.prevent="subscribe(selected)">
+          <label v-if="schoolDeadlines.length">
+            <span>提醒事项</span>
+            <select v-model="reminderMilestone" :disabled="busy" @change="subscriptionError = ''">
+              <option :value="null" :disabled="deadlinePassed(selected)">主办方报名截止</option>
+              <option v-for="entry in schoolDeadlines" :key="entry.id" :value="entry.id" :disabled="deadlinePassed(entry)">{{ entry.label }} · {{ entry.scope }}</option>
+            </select>
+          </label>
           <label>
             <span>提醒提前量（小时）</span>
             <input ref="leadInput" v-model="leadHours" type="number" inputmode="numeric" min="1" :max="maximumLeadHours" step="1" required :disabled="busy" aria-describedby="lead-hours-help" />
           </label>
-          <button type="submit" class="button button-primary" :disabled="busy">{{ busy ? '正在保存…' : '订阅此赛事提醒' }}</button>
+          <button type="submit" class="button button-primary" :disabled="busy || !canSubscribe">{{ busy ? '正在保存…' : selectedSubscription ? '保存提醒设置' : '订阅此赛事提醒' }}</button>
           <small id="lead-hours-help">可填写 1 至 {{ maximumLeadHours }} 小时的整数。截止时刻不明确或提醒时刻已过时，仅保存订阅。</small>
+          <small v-if="!canSubscribe">所选事项已截止，请选择另一个可订阅的截止事项。</small>
           <p v-if="subscriptionError" class="login-error" role="alert">{{ subscriptionError }}</p>
         </form>
-        <button v-else class="button button-primary" @click="loginOpen = true">登录后订阅</button>
+        <button v-else-if="!user && canSubscribe" class="button button-primary" @click="loginOpen = true">登录后订阅</button>
       </section>
     </div>
 
