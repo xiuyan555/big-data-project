@@ -1,0 +1,36 @@
+{
+  "sample_type": "real",
+  "source_id": "src-004",
+  "external_key": "cicsic-2026-international",
+  "title": "中国国际大学生创新大赛（2026）国际参赛项目",
+  "organizer": "中国国际大学生创新大赛组委会",
+  "category": "创新创业",
+  "summary": "该邀请函适用于国际参赛项目。团队成员须满足国外院校学籍或毕业年限等要求，具体组别条件以邀请函原文为准。",
+  "edition": "2026",
+  "track": "高教主赛道国际参赛项目",
+  "source_url": "https://cy.ncss.cn/en/notifications/2c93f4c6a05c38d901a0bcaf3c58009f",
+  "deadlines": [
+    {
+      "kind": "organizer_registration",
+      "precision": "datetime",
+      "at": "2026-09-16T00:00:00+08:00",
+      "evidence": {
+        "quote": "截止时间为北京时间2026年9月15日24时",
+        "source_url": "https://cy.ncss.cn/en/notifications/2c93f4c6a05c38d901a0bcaf3c58009f",
+        "captured_at": "2026-12-02T14:25:00+08:00",
+        "origin": "source_page"
+      }
+    }
+  ],
+  "entry_url": "https://www.pilcchina.org",
+  "field_evidence": {
+    "track": {
+      "quote": "国际参赛项目参加今年大赛高教主赛道比赛",
+      "source_url": "https://cy.ncss.cn/en/notifications/2c93f4c6a05c38d901a0bcaf3c58009f",
+      "captured_at": "2026-12-02T14:25:00+08:00",
+      "origin": "source_page"
+    }
+  },
+  "body": "公开邀请函人工摘要。此历史样例展示国际项目适用范围和主办方报名截止，资格审核与比赛日程请回查官方公告。",
+  "parser_version": "manual-review-v1"
+}
