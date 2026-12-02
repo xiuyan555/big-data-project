@@ -9,3 +9,4 @@ class Settings:
     demo_mode: bool = os.getenv("DEMO_MODE", "true").lower() == "true"
 cors_origins_str = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 cors_origins = tuple(cors_origins_str.split(","))
+settings = Settings()
