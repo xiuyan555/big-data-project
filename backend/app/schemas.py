@@ -56,6 +56,22 @@ class ProfileOutput(ApiModel):
     version: int
 
 
+class CalendarEntryOutput(ApiModel):
+    id: int
+    competition_id: int
+    kind: Literal["school_selection", "competition_schedule"]
+    label: str
+    scope: str
+    deadline_precision: Literal["datetime", "date", "unknown"]
+    deadline_at: datetime | None
+    deadline_date: str | None
+    source_url: str
+    evidence: dict
+    previous_deadline_precision: Literal["datetime", "date", "unknown"] | None = None
+    previous_deadline_at: datetime | None = None
+    previous_deadline_date: str | None = None
+
+
 class CompetitionOutput(ApiModel):
     id: int
     title: str
@@ -81,11 +97,13 @@ class CompetitionOutput(ApiModel):
     review_status: str
     version: int
     is_demo: bool
+    calendar_entries: list[CalendarEntryOutput] = Field(default_factory=list)
 
 
 class SubscriptionInput(BaseModel):
     competition_id: int
     lead_hours: int = Field(default=24, ge=1, le=720)
+    milestone_id: int | None = Field(default=None, ge=1)
 
 
 class DeadlineUpdate(BaseModel):

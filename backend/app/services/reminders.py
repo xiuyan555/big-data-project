@@ -4,23 +4,40 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import utc, utcnow
-from app.models import Competition, Notification, OutboxEvent, ReminderJob, Subscription, User, EmailDelivery, EmailStatus
+from app.models import (
+    CalendarEntry, Competition, EmailDelivery, EmailStatus, Notification, OutboxEvent, ReminderJob, Subscription, User,
+)
+
+
+def subscription_target(
+    db: Session, competition: Competition, milestone_id: int | None,
+) -> Competition | CalendarEntry | None:
+    if milestone_id is None:
+        return competition
+    target = db.get(CalendarEntry, milestone_id)
+    if target is not None and target.competition_id == competition.id and target.kind == "school_selection":
+        return target
+    return None
+
 
 def replan_subscription(db: Session, subscription: Subscription, now: datetime | None = None) -> ReminderJob | None:
     now = now or utcnow()
     competition = db.get(Competition, subscription.competition_id)
+    target = subscription_target(db, competition, subscription.milestone_id)
     key = f"sub:{subscription.id}:s{subscription.version}:c{competition.version}:h{subscription.lead_hours}"
+    if subscription.milestone_id is not None:
+        key += f":m{subscription.milestone_id}"
     jobs = db.scalars(select(ReminderJob).where(ReminderJob.subscription_id == subscription.id)).all()
     for job in jobs:
         if job.dedup_key != key and job.state in {"pending", "queued"}:
             job.state = "cancelled"
     if (not subscription.active or competition.status != "open" or competition.review_status != "approved"
-            or competition.deadline_precision != "datetime" or competition.deadline_at is None):
+            or target is None or target.deadline_precision != "datetime" or target.deadline_at is None):
         for job in jobs:
             if job.state in {"pending", "queued"}:
                 job.state = "cancelled"
         return None
-    due_at = utc(competition.deadline_at) - timedelta(hours=subscription.lead_hours)
+    due_at = utc(target.deadline_at) - timedelta(hours=subscription.lead_hours)
     if due_at <= now:
         return None  # No retroactive reminders on subscription / deadline edits.
     existing = next((job for job in jobs if job.dedup_key == key), None)
@@ -94,11 +111,15 @@ def deliver_event(db: Session, event_id: int, now: datetime | None = None) -> st
     if event.state == "failed":
         return "failed"
     job = db.get(ReminderJob, event.reminder_id)
+    # Match the lock order used by subscription changes and calendar updates.
+    competition = db.scalar(select(Competition).join(Subscription).where(
+        Subscription.id == job.subscription_id,
+    ).with_for_update(of=Competition))
     subscription = db.scalar(select(Subscription).where(Subscription.id == job.subscription_id).with_for_update())
-    competition = db.scalar(select(Competition).where(Competition.id == subscription.competition_id).with_for_update())
+    target = subscription_target(db, competition, subscription.milestone_id)
     if (job.state == "cancelled" or not subscription.active or competition.status != "open"
-            or competition.review_status != "approved" or competition.deadline_precision != "datetime"
-            or competition.deadline_at is None or job.competition_version != competition.version
+            or competition.review_status != "approved" or target is None or target.deadline_precision != "datetime"
+            or target.deadline_at is None or job.competition_version != competition.version
             or job.subscription_version != subscription.version):
         job.state = "cancelled"
         event.state = "done"
@@ -107,14 +128,21 @@ def deliver_event(db: Session, event_id: int, now: datetime | None = None) -> st
         event.state = "pending"
         event.next_attempt_at = utc(job.due_at)
         return "not_due"
-    expired = utc(competition.deadline_at) <= now
+    deadline = utc(target.deadline_at)
+    expired = deadline <= now
     key = f"reminder:{job.id}:in_app"
     if db.scalar(select(Notification.id).where(Notification.dedup_key == key)) is None:
+        if isinstance(target, CalendarEntry):
+            selection = f"校内选拔事项「{target.label}」"
+            title = f"{selection}已截止，请核对报名状态" if expired else f"你订阅的{selection}即将截止"
+        else:
+            selection = ""
+            title = "赛事已截止，请核对报名状态" if expired else "你订阅的赛事即将截止"
         db.add(Notification(
             user_id=subscription.user_id, competition_id=competition.id, dedup_key=key,
             kind="expired" if expired else "deadline",
-            title="赛事已截止，请核对报名状态" if expired else "你订阅的赛事即将截止",
-            body=f"《{competition.title}》截止时间：{utc(competition.deadline_at).isoformat()}。请查看详情与来源证据。",
+            title=title,
+            body=f"《{competition.title}》{selection}截止时间：{deadline.isoformat()}。请查看详情与来源证据。",
         ))
         user = db.get(User, subscription.user_id)
         if user and user.email and user.email_verified and user.email_opt_in:
