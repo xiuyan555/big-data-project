@@ -21,8 +21,11 @@
   padding-top: 15px;
 }
 .subscription-form small, .subscription-form .login-error { grid-column: 1 / -1; }
+.subscription-form select { width: 100%; min-width: 0; padding: 8px 10px; color: var(--ink); background: #fff; border: 1px solid #dce4d9; border-radius: 7px; }
+.subscription-form label:has(select) { grid-column: 1 / -1; }
 .subscription-form .login-error { margin-top: 0; font-size: 12px; }
 .subscription-feedback { color: var(--green); }
+.detail-recommendation { margin: 14px 0; color: #35533e; }
 
 @media(min-width:1500px){.hero-art{right:100px}.hero{min-height:310px}.hero h1{font-size:37px}.card-grid{gap:24px}.competition-card{padding:26px 28px 0}}
 @media(max-width:1200px){.sidebar{width:205px;padding:30px 15px 20px}.main-area{margin-left:205px;width:calc(100% - 205px)}.page-content{padding:24px}.topbar{padding:0 24px}.hero{padding:30px}.hero-art{right:0;transform:scale(.83);transform-origin:right center}.hero h1{font-size:29px}.hero-copy{z-index:1;position:relative}.stats-row>div{padding:0 19px}.stats-tip{gap:9px}.stats-tip .tip-icon{font-size:22px}.competition-card{padding:20px 18px 0}.demo-banner{font-size:10px}.card-facts{grid-template-columns:1.1fr 1fr}.card-facts strong{font-size:10px}}
