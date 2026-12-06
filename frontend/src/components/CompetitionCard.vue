@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import { exactDeadline } from '../deadlines'
 import type { Competition } from '../types'
 defineProps<{ competition: Competition; subscribed?: boolean; score?: number; reason?: string }>()
 defineEmits<{ detail: [competition: Competition]; subscribe: [competition: Competition] }>()
+const beijingTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 function deadline(item: Competition) {
-  if (item.deadline_precision === 'datetime' && item.deadline_at) {
-    return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(item.deadline_at))
-  }
-  return item.deadline_date ? `${item.deadline_date.slice(5)} · 时间待确认` : '截止时间待公布'
+  const timestamp = exactDeadline(item)
+  if (timestamp !== null) return beijingTime.format(timestamp)
+  return item.deadline_precision === 'date' && item.deadline_date ? `${item.deadline_date.slice(5)} · 时间待确认` : '截止时间待公布'
 }
 const categoryMark: Record<string, string> = { '数据与AI': 'DA', '创意设计': 'DE', '数理建模': 'MA', '软件开发': 'CO', '学术研究': 'RE', '社会实践': 'SE' }
 </script>
