@@ -2,14 +2,21 @@
 from __future__ import annotations
 
 import ipaddress
+import posixpath
+import re
 import socket
 import time
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import requests
+
+try:
+    from charset_normalizer import from_bytes as detect_charset
+except ImportError:  # pragma: no cover - requests normally installs it
+    detect_charset = None
 
 
 class FetchError(RuntimeError):
@@ -31,6 +38,19 @@ class RateLimitedError(FetchError):
 
 REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 ACCESS_MARKERS = ("请输入验证码", "请先登录", "登录后查看", "captcha", "sign in to continue", "log in to continue")
+SCRIPT_STYLE_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+CAPTCHA_RE = re.compile(r"(?<![a-z])captcha(?![a-z])")
+
+
+def _normalized_url_path(path: str) -> str | None:
+    """Decode and normalize a URL path; reject ambiguous separators."""
+    decoded = unquote(path or "/")
+    if "\x00" in decoded or "\\" in decoded:
+        return None
+    if re.search(r"%(?:2e|2f|5c)", decoded, re.IGNORECASE):
+        return None
+    decoded = "/" + decoded.lstrip("/")
+    return posixpath.normpath(decoded)
 
 
 class PoliteFetcher:
@@ -70,8 +90,8 @@ class PoliteFetcher:
         self._resolver = resolver or self._resolve_host
         self._sleep = sleeper or time.sleep
         self.allowed_hosts = {
-            str(host).lower().rstrip(".")
-            for host in source.get("allowed_hosts", [])
+            str(host).strip().lower().rstrip(".")
+            for host in (source.get("allowed_hosts") or [])
             if str(host).strip()
         }
         base_url = source.get("base_url") or ""
@@ -81,7 +101,7 @@ class PoliteFetcher:
                 self.allowed_hosts.add(host.lower().rstrip("."))
         self.allowed_paths = tuple(
             str(path).strip()
-            for path in source.get("allowed_paths", [])
+            for path in (source.get("allowed_paths") or [])
             if str(path).strip()
         )
         self.session = requests.Session()
@@ -91,7 +111,7 @@ class PoliteFetcher:
             "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5",
         })
         self._last_request_at = 0.0
-        self._robots: RobotFileParser | None = None
+        self._robots: dict[tuple[str, str, int], RobotFileParser] = {}
 
     def __enter__(self):
         return self
@@ -107,22 +127,56 @@ class PoliteFetcher:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         return tuple(dict.fromkeys(info[4][0] for info in infos))
 
-    def _validate_url(self, url: str) -> None:
+    @staticmethod
+    def _origin_key(url: str) -> tuple[str, str, int]:
         parts = urlsplit(url)
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        return (
+            parts.scheme.lower(),
+            (parts.hostname or "").lower().rstrip("."),
+            int(port),
+        )
+
+    def _path_is_allowed(self, path: str) -> bool:
+        normalized = _normalized_url_path(path)
+        if normalized is None or not normalized.startswith("/"):
+            return False
+        for raw_prefix in self.allowed_paths:
+            prefix = _normalized_url_path(raw_prefix)
+            if not prefix or not prefix.startswith("/"):
+                continue
+            prefix = prefix.rstrip("/")
+            if prefix == "":
+                return True
+            if normalized == prefix or normalized.startswith(prefix + "/"):
+                return True
+        return False
+
+    def _validate_url(self, url: str, *, check_host: bool = True, check_path: bool = True) -> None:
+        try:
+            parts = urlsplit(url)
+            explicit_port = parts.port
+        except ValueError as exc:
+            raise FetchError(f"URL 不合法: {url}") from exc
         if parts.scheme not in {"http", "https"} or not parts.hostname:
             raise FetchError(f"只允许 HTTP/HTTPS 页面: {url}")
         if parts.username or parts.password:
             raise FetchError("URL 不能包含账号或密码")
         host = parts.hostname.lower().rstrip(".")
-        if self.allowed_hosts and host not in self.allowed_hosts:
+        if not host or any(char.isspace() for char in host):
+            raise FetchError(f"域名格式不合法: {host!r}")
+        if check_host and self.allowed_hosts and host not in self.allowed_hosts:
             raise FetchError(f"域名不在来源允许范围: {host}")
         path = parts.path or "/"
-        if self.allowed_paths and not any(path.startswith(prefix) for prefix in self.allowed_paths):
+        if check_path and self.allowed_paths and not self._path_is_allowed(path):
             raise FetchError(f"路径不在来源允许范围: {path}")
+        port = explicit_port or (443 if parts.scheme == "https" else 80)
+        if not 1 <= int(port) <= 65535:
+            raise FetchError(f"端口不在有效范围: {port}")
         if not self.block_private_hosts:
             return
         try:
-            addresses = tuple(self._resolver(host, parts.port or (443 if parts.scheme == "https" else 80)))
+            addresses = tuple(self._resolver(host, int(port)))
         except OSError as exc:
             raise FetchError(f"域名无法解析: {host}") from exc
         if not addresses:
@@ -146,7 +200,16 @@ class PoliteFetcher:
     def _decode(response, content: bytes) -> str:
         encoding = response.encoding
         if not encoding or encoding.lower() == "iso-8859-1":
-            encoding = response.apparent_encoding or "utf-8"
+            encoding = None
+            if detect_charset is not None:
+                try:
+                    best = detect_charset(content).best()
+                except Exception:
+                    best = None
+                if best is not None:
+                    encoding = best.encoding
+            if not encoding:
+                encoding = "utf-8"
         try:
             return content.decode(encoding, errors="replace")
         except LookupError:
@@ -155,6 +218,11 @@ class PoliteFetcher:
     @staticmethod
     def _retry_after(headers) -> float | None:
         raw = headers.get("retry-after") if headers else None
+        if raw is None and headers:
+            for name, value in getattr(headers, "items", lambda: [])():
+                if str(name).lower() == "retry-after":
+                    raw = value
+                    break
         if not raw:
             return None
         try:
@@ -168,15 +236,63 @@ class PoliteFetcher:
             except (TypeError, ValueError, OverflowError):
                 return None
 
+    @staticmethod
+    def _close_response(response) -> None:
+        close = getattr(response, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                pass
+
     def _single_request(self, url: str):
         self._wait()
         try:
-            response = self.session.get(url, timeout=self.timeout, allow_redirects=False)
+            response = self.session.get(
+                url,
+                timeout=self.timeout,
+                allow_redirects=False,
+                stream=True,
+            )
         except requests.RequestException as exc:
             raise FetchError(f"网络请求失败：{url}: {exc}") from exc
         finally:
             self._last_request_at = time.monotonic()
         return response
+
+    def _read_limited(self, response, url: str) -> bytes:
+        try:
+            headers = getattr(response, "headers", {}) or {}
+            raw_length = headers.get("content-length") if hasattr(headers, "get") else None
+            if raw_length:
+                try:
+                    declared = int(str(raw_length).strip())
+                except (TypeError, ValueError):
+                    declared = None
+                if declared is not None and declared > self.max_bytes:
+                    raise FetchError(f"响应超过大小限制 {self.max_bytes} 字节: {url}")
+
+            chunks: list[bytes] = []
+            total = 0
+            iter_content = getattr(response, "iter_content", None)
+            if callable(iter_content):
+                for chunk in iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > self.max_bytes:
+                        raise FetchError(f"响应超过大小限制 {self.max_bytes} 字节: {url}")
+                    chunks.append(chunk)
+                return b"".join(chunks)
+
+            content = response.content
+            if len(content) > self.max_bytes:
+                raise FetchError(f"响应超过大小限制 {self.max_bytes} 字节: {url}")
+            return content
+        except requests.RequestException as exc:
+            raise FetchError(f"读取响应失败：{url}: {exc}") from exc
+        finally:
+            self._close_response(response)
 
     def _request(self, url: str):
         current = url
@@ -189,18 +305,21 @@ class PoliteFetcher:
             response = self._single_request(current)
             status = int(response.status_code)
             if status in REDIRECT_STATUSES:
+                location = response.headers.get("location")
+                self._close_response(response)
                 redirects += 1
                 if redirects > self.max_redirects:
                     raise FetchError("重定向次数超过来源限制")
-                location = response.headers.get("location")
                 if not location:
                     raise FetchError("重定向响应缺少 Location")
                 current = urljoin(current, location)
                 continue
             if status in {401, 403}:
+                self._close_response(response)
                 raise SourceAccessError(f"来源访问受限：HTTP {status}: {current}")
             if status == 429:
                 retry_after = self._retry_after(response.headers)
+                self._close_response(response)
                 if attempts_429 >= self.max_429_retries:
                     raise RateLimitedError(retry_after)
                 wait_seconds = retry_after if retry_after is not None else min(5.0, self.max_retry_after)
@@ -210,43 +329,85 @@ class PoliteFetcher:
                 attempts_429 += 1
                 continue
             if status >= 400:
+                self._close_response(response)
                 raise FetchError(f"HTTP {status}: {current}")
-            content = response.content
-            if len(content) > self.max_bytes:
-                raise FetchError(f"响应超过大小限制 {self.max_bytes} 字节: {current}")
+            content = self._read_limited(response, current)
             return response, content
 
-    def _ensure_robots(self, url: str) -> None:
-        if not self.respect_robots:
-            return
-        if self._robots is None:
-            parts = urlsplit(url)
-            robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
+    def _fetch_robots_parser(self, robots_url: str) -> RobotFileParser:
+        current = robots_url
+        redirects = 0
+        while True:
+            # robots.txt is a per-origin control resource; check its host and
+            # resolved IP but do not apply page-level allowed_paths to it.
+            self._validate_url(current, check_path=False)
             self._wait()
             try:
-                response = self.session.get(robots_url, timeout=self.timeout, allow_redirects=True)
+                response = self.session.get(
+                    current,
+                    timeout=self.timeout,
+                    allow_redirects=False,
+                    stream=True,
+                )
             except requests.RequestException as exc:
                 raise FetchError(f"无法读取 robots.txt：{exc}") from exc
             finally:
                 self._last_request_at = time.monotonic()
-            parser = RobotFileParser()
-            if response.status_code == 200:
-                parser.parse(response.text.splitlines())
-            elif response.status_code in {401, 403}:
-                raise FetchError(f"robots.txt 拒绝访问: {robots_url}")
-            elif response.status_code in {404, 410}:
+            status = int(response.status_code)
+            if status in REDIRECT_STATUSES:
+                location = response.headers.get("location")
+                self._close_response(response)
+                redirects += 1
+                if redirects > self.max_redirects:
+                    raise FetchError("robots.txt 重定向次数超过来源限制")
+                if not location:
+                    raise FetchError("robots.txt 重定向响应缺少 Location")
+                current = urljoin(current, location)
+                continue
+            if status == 200:
+                content = self._read_limited(response, current)
+                parser = RobotFileParser()
+                parser.parse(self._decode(response, content).splitlines())
+                return parser
+            if status == 429:
+                retry_after = self._retry_after(response.headers)
+                self._close_response(response)
+                raise RateLimitedError(retry_after)
+            if status in {401, 403}:
+                self._close_response(response)
+                raise SourceAccessError(f"robots.txt 拒绝访问: {current}")
+            if status in {404, 410}:
+                self._close_response(response)
+                parser = RobotFileParser()
                 parser.parse([])
-            else:
-                raise FetchError(f"robots.txt 返回 {response.status_code}: {robots_url}")
-            self._robots = parser
-        if not self._robots.can_fetch(self.robots_user_agent, url):
+                return parser
+            self._close_response(response)
+            raise FetchError(f"robots.txt 返回 {status}: {current}")
+
+    def _ensure_robots(self, url: str) -> None:
+        if not self.respect_robots:
+            return
+        origin = self._origin_key(url)
+        parser = self._robots.get(origin)
+        if parser is None:
+            parts = urlsplit(url)
+            robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
+            parser = self._fetch_robots_parser(robots_url)
+            self._robots[origin] = parser
+        if not parser.can_fetch(self.robots_user_agent, url):
             raise FetchError(f"robots.txt 不允许抓取: {url}")
 
     @staticmethod
     def _reject_access_markers(text: str) -> None:
-        lowered = text.lower()
-        if any(marker in lowered for marker in ACCESS_MARKERS):
-            raise SourceAccessError("页面要求登录或验证码，来源必须暂停")
+        visible = SCRIPT_STYLE_RE.sub(" ", text)
+        visible = re.sub(r"<[^>]+>", " ", visible)
+        lowered = visible.lower()
+        for marker in ACCESS_MARKERS:
+            if marker == "captcha":
+                if CAPTCHA_RE.search(lowered):
+                    raise SourceAccessError("页面要求登录或验证码，来源必须暂停")
+            elif marker in lowered:
+                raise SourceAccessError("页面要求登录或验证码，来源必须暂停")
 
     def _playwright_get(self, url: str) -> str:
         try:
@@ -257,18 +418,83 @@ class PoliteFetcher:
                 "请先运行：pip install -r requirements-playwright.txt && playwright install chromium"
             ) from exc
         self._wait()
+        blocked_errors: list[FetchError] = []
+
+        def guard_route(route) -> None:
+            request = route.request
+            try:
+                if request.url.startswith(("data:", "blob:", "about:")):
+                    route.continue_()
+                    return
+                depth = 0
+                previous = request.redirected_from
+                while previous is not None:
+                    depth += 1
+                    previous = previous.redirected_from
+                if depth > self.max_redirects:
+                    raise FetchError("重定向次数超过来源限制")
+                is_navigation = bool(request.is_navigation_request())
+                self._validate_url(
+                    request.url,
+                    check_host=is_navigation,
+                    check_path=is_navigation and request.resource_type == "document",
+                )
+            except FetchError as exc:
+                blocked_errors.append(exc)
+                route.abort()
+                return
+            route.continue_()
+
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
-                context = browser.new_context(user_agent=self.user_agent, locale="zh-CN")
-                page = context.new_page()
-                page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                page.wait_for_timeout(800)
-                html = page.content()
-                context.close()
-                browser.close()
-                return html
+                context = None
+                try:
+                    context = browser.new_context(user_agent=self.user_agent, locale="zh-CN")
+                    page = context.new_page()
+                    page.route("**/*", guard_route)
+                    attempts_429 = 0
+                    while True:
+                        response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                        if blocked_errors:
+                            raise blocked_errors[0]
+                        if response is None:
+                            raise FetchError(f"Playwright 未返回页面响应: {url}")
+                        status = int(response.status)
+                        if status == 429:
+                            retry_after = self._retry_after(response.headers)
+                            if attempts_429 >= self.max_429_retries:
+                                raise RateLimitedError(retry_after)
+                            wait_seconds = (
+                                retry_after
+                                if retry_after is not None
+                                else min(5.0, self.max_retry_after)
+                            )
+                            if wait_seconds > self.max_retry_after:
+                                raise RateLimitedError(retry_after)
+                            self._sleep(wait_seconds)
+                            attempts_429 += 1
+                            continue
+                        break
+                    if status in {401, 403}:
+                        raise SourceAccessError(f"来源访问受限：HTTP {status}: {response.url}")
+                    if status >= 400:
+                        raise FetchError(f"HTTP {status}: {response.url}")
+                    self._validate_url(response.url)
+                    page.wait_for_timeout(800)
+                    html = page.content()
+                    if len(html.encode("utf-8")) > self.max_bytes:
+                        raise FetchError(f"响应超过大小限制 {self.max_bytes} 字节: {url}")
+                    return html
+                finally:
+                    if context is not None:
+                        context.close()
+                    browser.close()
+        except FetchError:
+            raise
         except Exception as exc:
+            if blocked_errors:
+                raise blocked_errors[0] from exc
             raise FetchError(f"Playwright 抓取失败: {url}: {exc}") from exc
         finally:
             self._last_request_at = time.monotonic()

@@ -7,6 +7,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
+
 from campuscomp.services import ai_recommender, crawler, parsers, scheduler
 from campuscomp.services.cleaning import (
     clean_competition_item,
@@ -19,7 +21,7 @@ from campuscomp.services.data_quality import (
     remove_informational_competitions,
 )
 from campuscomp.services.parsers import SourceCrawlResult
-from campuscomp.services.fetcher import FetchError
+from campuscomp.services.fetcher import FetchError, RateLimitedError, SourceAccessError
 from campuscomp.services.recommendation_eval import evaluate_recommendation_result
 from campuscomp.services.scheduler import (
     auto_crawl_sources,
@@ -657,3 +659,75 @@ def test_scheduler_retries_start_and_clears_error(app_factory, monkeypatch):
     assert calls == ["auto", "auto"]
     assert auto_crawler.last_error == ""
     assert auto_crawler.last_run_id == 99
+
+
+@pytest.mark.parametrize(
+    "error_factory",
+    [
+        lambda: SourceAccessError("模拟访问受限"),
+        lambda: RateLimitedError(30.0),
+    ],
+)
+def test_access_and_rate_limit_errors_are_not_retried(app_factory, monkeypatch, error_factory):
+    app = app_factory(CRAWL_SOURCE_RETRIES=2, CRAWL_RETRY_DELAY_SECONDS=0)
+    client = app.test_client()
+    login(client, "admin", "admin123")
+    calls = []
+
+    def blocked_crawl(source, config, known_urls, emit):
+        calls.append(1)
+        raise error_factory()
+
+    monkeypatch.setattr(crawler, "crawl_source", blocked_crawl)
+    response = client.post(
+        "/admin/crawl/start", json={"source_ids": ["campus-demo"]}
+    )
+    assert response.status_code == 202
+    data = wait_run(client, response.get_json()["run_id"])
+    assert calls == [1]
+    assert data["status"] == "failed"
+    assert any("已暂停该来源" in item["message"] for item in data["logs"])
+
+
+@pytest.mark.parametrize(
+    "error_factory",
+    [
+        lambda: SourceAccessError("模拟访问受限"),
+        lambda: RateLimitedError(30.0),
+    ],
+)
+def test_access_errors_abort_parser_category_loop(monkeypatch, error_factory):
+    calls = []
+
+    class BlockedFetcher:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def close(self):
+            pass
+
+        def get_html(self, url):
+            calls.append(url)
+            raise error_factory()
+
+    monkeypatch.setattr(parsers, "PoliteFetcher", BlockedFetcher)
+    source = {
+        "id": "blocked-source",
+        "parser": "x172xiaoyuan",
+        "list_urls": [
+            "https://notices.example/category-1/",
+            "https://notices.example/category-2/",
+        ],
+        "max_items": 10,
+        "max_pages": 1,
+        "fetch_detail": False,
+    }
+    with pytest.raises((SourceAccessError, RateLimitedError)):
+        parsers.crawl_source(source, {}, set(), lambda level, message: None)
+    assert calls == ["https://notices.example/category-1/"]

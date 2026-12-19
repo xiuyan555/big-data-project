@@ -20,7 +20,7 @@ from .cleaning import (
     normalize_date,
     normalize_url,
 )
-from .fetcher import FetchError, PoliteFetcher
+from .fetcher import FetchError, PoliteFetcher, RateLimitedError, SourceAccessError
 from ..utils import clean_text
 
 
@@ -414,6 +414,8 @@ def crawl_generic(source: dict, config: dict, known_urls: set[str], emit) -> Sou
                         detail = _detail_fields(detail_soup, detail_selectors)
                         raw.update({key: value for key, value in detail.items() if value})
                         emit("info", f"详情页解析成功：{fields['title']}")
+                    except (SourceAccessError, RateLimitedError):
+                        raise
                     except FetchError as exc:
                         result.error_count += 1
                         raw["detail_error"] = str(exc)
@@ -538,6 +540,8 @@ def crawl_jingsaitongzhi(
                 }
                 result.items.append(raw)
                 emit("info", f"详情解析成功：{detail_title or title}")
+            except (SourceAccessError, RateLimitedError):
+                raise
             except FetchError as exc:
                 result.error_count += 1
                 emit("error", f"详情抓取失败：{title}（{exc}）")
@@ -756,6 +760,8 @@ def crawl_172xiaoyuan(
                 visited_pages.add(page_url)
                 try:
                     html = fetcher.get_html(page_url)
+                except (SourceAccessError, RateLimitedError):
+                    raise
                 except FetchError as exc:
                     result.error_count += 1
                     if page_number == 1:
@@ -808,6 +814,8 @@ def crawl_172xiaoyuan(
             try:
                 detail_html = fetcher.get_html(detail_url)
                 detail_data = _parse_172_detail(detail_html, detail_url)
+            except (SourceAccessError, RateLimitedError):
+                raise
             except FetchError as exc:
                 result.error_count += 1
                 emit("error", f"详情页抓取失败，仅保留列表信息：{title}（{exc}）")

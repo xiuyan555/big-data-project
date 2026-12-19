@@ -316,7 +316,7 @@ def test_robots_check_uses_bot_identity_not_browser_prefix():
             "User-agent: *",
             "Allow: /",
         ])
-        fetcher._robots = parser
+        fetcher._robots[fetcher._origin_key("https://example.test/notices")] = parser
         with pytest.raises(FetchError):
             fetcher._ensure_robots("https://example.test/notices")
     finally:

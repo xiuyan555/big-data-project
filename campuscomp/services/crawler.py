@@ -19,7 +19,7 @@ from ..db import connect_db, database_path
 from ..utils import now_iso
 from .cleaning import CleaningError, clean_competition_item, title_dedupe_key
 from .data_quality import backfill_from_detail_content
-from .fetcher import FetchError
+from .fetcher import FetchError, RateLimitedError, SourceAccessError
 from .notifications import notify_new_competitions, sync_deadline_reminders
 from .parsers import ParserError, crawl_source
 from .sources import SourceConfigError, load_source_config
@@ -211,6 +211,16 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                     source_failures += 1
                     total_errors += 1
                     emit("error", f"来源配置错误：{source_name}：{exc}")
+                    break
+                except SourceAccessError as exc:
+                    source_failures += 1
+                    total_errors += 1
+                    emit("error", f"来源访问受限，已暂停该来源：{source_name}：{exc}")
+                    break
+                except RateLimitedError as exc:
+                    source_failures += 1
+                    total_errors += 1
+                    emit("error", f"来源限流，已暂停该来源：{source_name}：{exc}")
                     break
                 except (FetchError, ParserError) as exc:
                     if attempt < source_attempts:
