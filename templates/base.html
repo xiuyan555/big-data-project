@@ -86,7 +86,8 @@
         </a>
         <a href="{{ url_for('profile.index') }}" class="{{ 'nav-link-active' if ep.startswith('profile.') else 'nav-link' }}">我的画像</a>
         {% if current_user and current_user.role == 'admin' %}
-          <a href="{{ url_for('admin.dashboard') }}" class="{{ 'nav-link-active' if ep.startswith('admin.') else 'nav-link' }}">管理后台</a>
+          <a href="{{ url_for('admin.dashboard') }}" class="{{ 'nav-link-active' if ep == 'admin.dashboard' else 'nav-link' }}">管理后台</a>
+          <a href="{{ url_for('admin.reviews') }}" class="{{ 'nav-link-active' if ep.startswith('admin.reviews') else 'nav-link' }}">通知审核</a>
         {% endif %}
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-ink/5 pt-3">
           {% if current_user %}

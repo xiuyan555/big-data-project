@@ -18,6 +18,9 @@ COMPETITION_EXTRA_COLUMNS = (
     ("event_start", "TEXT"),
     ("event_end", "TEXT"),
     ("detail_content", "TEXT"),
+    ("review_status", "TEXT NOT NULL DEFAULT 'approved'"),
+    ("version", "INTEGER NOT NULL DEFAULT 1"),
+    ("evidence_json", "TEXT NOT NULL DEFAULT '{}'"),
 )
 USER_EXTRA_COLUMNS = (
     ("experience", "TEXT"),

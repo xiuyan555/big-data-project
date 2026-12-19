@@ -23,6 +23,7 @@ from .fetcher import FetchError
 from .notifications import notify_new_competitions, sync_deadline_reminders
 from .parsers import ParserError, crawl_source
 from .sources import SourceConfigError, load_source_config
+from .source_admission import source_network_allowed
 
 
 class CrawlBusy(RuntimeError):
@@ -147,7 +148,9 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
         source_config = load_source_config(config)
         selected = [
             source for source in source_config["sources"]
-            if source.get("id") in source_ids and source.get("enabled", True)
+            if source.get("id") in source_ids
+            and source.get("enabled", True)
+            and source_network_allowed(source)
         ]
         existing_by_url = {
             row["detail_url"]: dict(row)
@@ -463,7 +466,9 @@ def start_crawl(app, source_ids: list[str], trigger: str = "manual") -> int:
         source_config = load_source_config(app.config)
         enabled = [
             source for source in source_config["sources"]
-            if source.get("enabled", True) and source.get("id") in source_ids
+            if source.get("enabled", True)
+            and source.get("id") in source_ids
+            and source_network_allowed(source)
         ]
         if not enabled:
             raise ValueError("所选来源不存在或未启用")

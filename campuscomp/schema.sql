@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS competition (
     published_at          TEXT,
     fetched_at            TEXT NOT NULL,
     is_demo               INTEGER NOT NULL DEFAULT 0,
+    review_status         TEXT NOT NULL DEFAULT 'approved' CHECK (review_status IN ('pending', 'approved', 'rejected')),
+    version               INTEGER NOT NULL DEFAULT 1,
+    evidence_json         TEXT NOT NULL DEFAULT '{}',
     created_at            TEXT NOT NULL,
     updated_at            TEXT NOT NULL
 );
@@ -145,3 +148,62 @@ CREATE TABLE IF NOT EXISTS crawl_item (
 
 CREATE INDEX IF NOT EXISTS idx_crawl_item_run
     ON crawl_item (run_id, id);
+
+-- C2/C4：通知不可变版本、审核记录和多时间节点。
+CREATE TABLE IF NOT EXISTS notice_version (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id       TEXT NOT NULL,
+    canonical_url   TEXT NOT NULL,
+    content_hash    TEXT NOT NULL,
+    body            TEXT NOT NULL DEFAULT '',
+    parser_version  TEXT NOT NULL DEFAULT '',
+    captured_at     TEXT,
+    normalized_json TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    UNIQUE (canonical_url, content_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notice_version_url
+    ON notice_version (canonical_url, id);
+
+CREATE TABLE IF NOT EXISTS notice_review (
+    id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+    notice_version_id       INTEGER NOT NULL,
+    competition_id          INTEGER,
+    status                  TEXT NOT NULL DEFAULT 'pending'
+                            CHECK (status IN ('pending', 'approved', 'rejected', 'superseded')),
+    payload_json            TEXT NOT NULL,
+    published_snapshot_json TEXT,
+    reason                  TEXT,
+    reviewer_id             INTEGER,
+    reviewer_name           TEXT,
+    reviewed_at             TEXT,
+    supersedes_review_id    INTEGER,
+    created_at              TEXT NOT NULL,
+    FOREIGN KEY (notice_version_id) REFERENCES notice_version (id) ON DELETE CASCADE,
+    FOREIGN KEY (competition_id) REFERENCES competition (id) ON DELETE SET NULL,
+    FOREIGN KEY (reviewer_id) REFERENCES "user" (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_notice_review_status
+    ON notice_review (status, id);
+
+CREATE TABLE IF NOT EXISTS competition_deadline (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id        INTEGER NOT NULL,
+    kind                  TEXT NOT NULL,
+    label                 TEXT NOT NULL DEFAULT '',
+    scope                 TEXT NOT NULL DEFAULT '全部范围',
+    precision             TEXT NOT NULL CHECK (precision IN ('datetime', 'date', 'unknown')),
+    deadline_at           TEXT,
+    deadline_date         TEXT,
+    source_url            TEXT,
+    evidence_json         TEXT NOT NULL DEFAULT '{}',
+    previous_precision    TEXT,
+    previous_deadline_at  TEXT,
+    previous_deadline_date TEXT,
+    created_at            TEXT NOT NULL,
+    updated_at            TEXT NOT NULL,
+    UNIQUE (competition_id, kind),
+    FOREIGN KEY (competition_id) REFERENCES competition (id) ON DELETE CASCADE
+);

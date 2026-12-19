@@ -14,7 +14,10 @@
       <h1 class="section-title mt-2">来源与采集</h1>
       <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">爬虫每天按计划自动抓取，也支持在下方手动启动；每次都会新增赛事并更新已有赛事的字段。运行日志、失败重试和字段更新都会记录在页面与服务端控制台。</p>
     </div>
-    <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary btn-sm">刷新页面</a>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('admin.reviews') }}" class="btn btn-primary btn-sm">通知审核</a>
+      <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary btn-sm">刷新页面</a>
+    </div>
   </section>
 
   <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -36,6 +39,26 @@
       <p class="mt-1 text-3xl font-bold tracking-tight">{{ latest_run.error_count if latest_run else 0 }}</p>
     </div>
   </section>
+
+  {% if source_readiness and source_readiness.total %}
+    <section class="mt-5 panel p-4 sm:p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <span class="eyebrow">C1 source admission</span>
+          <h2 class="mt-1 text-base font-bold">来源准入概览</h2>
+        </div>
+        <span class="text-xs text-ink/40">共 {{ source_readiness.total }} 个来源 · 网络阻断 {{ source_readiness.network_blocked_count }} 个</span>
+      </div>
+      <div class="mt-3 flex flex-wrap gap-2 text-xs">
+        {% for key, label in [('allowed', 'allowed'), ('pending', 'pending'), ('rejected', 'rejected'), ('configured', '已配置'), ('fixture_only', 'fixture_only')] %}
+          <span class="rounded-full border border-ink/10 bg-canvas px-3 py-1 text-ink/55">{{ label }}：{{ source_readiness.counts.get(key, 0) }}</span>
+        {% endfor %}
+      </div>
+      {% if source_readiness.blockers %}
+        <p class="mt-3 text-xs leading-6 text-ink/45">当前阻断来源：{% for item in source_readiness.blockers %}{{ item.name }}（{{ item.reason }}）{% if not loop.last %}；{% endif %}{% endfor %}</p>
+      {% endif %}
+    </section>
+  {% endif %}
 
   {% if compliance_note %}
     <div class="mt-5 rounded-2xl border border-sand-200 bg-sand-50 px-4 py-3 text-xs leading-6 text-ink/55">

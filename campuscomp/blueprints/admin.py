@@ -1,13 +1,18 @@
 """管理员后台：手动启动爬虫、查看日志和原始抓取数据。"""
 from __future__ import annotations
 
+import json
+
 from flask import (
     Blueprint,
     current_app,
+    flash,
     g,
     jsonify,
+    redirect,
     render_template,
     request,
+    url_for,
 )
 
 from ..db import get_db
@@ -17,6 +22,18 @@ from ..services.crawler import CrawlBusy, start_crawl
 from ..services.data_quality import competition_quality_summary
 from ..services.scheduler import auto_crawl_status
 from ..services.sources import SourceConfigError, load_source_config
+from ..services.source_admission import source_readiness_report
+from ..services.review_workflow import (
+    ReviewError,
+    ReviewNotFoundError,
+    ReviewStateError,
+    approve_review,
+    correct_review,
+    get_review_detail,
+    list_reviews,
+    reject_review,
+)
+from ..utils import clean_text
 
 
 bp = Blueprint("admin", __name__)
@@ -61,9 +78,14 @@ def dashboard():
             "ORDER BY ci.id DESC LIMIT 12"
         ).fetchall()
     ]
+    try:
+        source_readiness = source_readiness_report(current_app.config)
+    except SourceConfigError:
+        source_readiness = {"total": 0, "counts": {}, "blockers": [], "items": []}
     return render_template(
         "admin/dashboard.html",
         sources=sources,
+        source_readiness=source_readiness,
         enabled_source_count=sum(1 for source in sources if source.get("enabled", True)),
         compliance_note=compliance_note,
         config_error=config_error,
@@ -75,6 +97,109 @@ def dashboard():
         latest_logs=latest_logs,
         raw_items=raw_items,
     )
+
+
+@bp.route("/admin/reviews")
+@admin_required
+def reviews():
+    db = get_db()
+    status = clean_text(request.args.get("status")) or "pending"
+    if status not in {"pending", "approved", "rejected", "superseded", "all"}:
+        status = "pending"
+    items = list_reviews(db, status=None if status == "all" else status)
+    selected_id = request.args.get("review_id", type=int)
+    if selected_id is None and items:
+        selected_id = int(items[0]["id"])
+    detail = get_review_detail(db, selected_id) if selected_id else None
+    return render_template(
+        "admin/reviews.html",
+        items=items,
+        selected_id=selected_id,
+        detail=detail,
+        status=status,
+    )
+
+
+@bp.route("/admin/reviews/<int:review_id>/approve", methods=["POST"])
+@admin_required
+def approve_review_route(review_id: int):
+    reason = clean_text(request.form.get("reason"))
+    if len(reason) < 3:
+        flash("请填写至少 3 个字符的审核原因。", "error")
+        return redirect(url_for("admin.reviews", review_id=review_id))
+    db = get_db()
+    try:
+        approve_review(
+            db,
+            review_id,
+            reviewer_id=g.user["id"],
+            reviewer_name=g.user.get("display_name") or g.user["username"],
+            reason=reason,
+        )
+        db.commit()
+        flash("已批准并发布。", "success")
+    except (ReviewNotFoundError, ReviewStateError, ReviewError, ValueError) as exc:
+        db.rollback()
+        flash(str(exc), "error")
+    return redirect(url_for("admin.reviews", status="approved"))
+
+
+@bp.route("/admin/reviews/<int:review_id>/reject", methods=["POST"])
+@admin_required
+def reject_review_route(review_id: int):
+    reason = clean_text(request.form.get("reason"))
+    if len(reason) < 3:
+        flash("请填写至少 3 个字符的驳回原因。", "error")
+        return redirect(url_for("admin.reviews", review_id=review_id))
+    db = get_db()
+    try:
+        reject_review(
+            db,
+            review_id,
+            reviewer_id=g.user["id"],
+            reviewer_name=g.user.get("display_name") or g.user["username"],
+            reason=reason,
+        )
+        db.commit()
+        flash("已驳回，公开赛事保持不变。", "success")
+    except (ReviewNotFoundError, ReviewStateError, ReviewError, ValueError) as exc:
+        db.rollback()
+        flash(str(exc), "error")
+    return redirect(url_for("admin.reviews", status="rejected"))
+
+
+@bp.route("/admin/reviews/<int:review_id>/correct", methods=["POST"])
+@admin_required
+def correct_review_route(review_id: int):
+    reason = clean_text(request.form.get("reason"))
+    if len(reason) < 3:
+        flash("请填写至少 3 个字符的修正说明。", "error")
+        return redirect(url_for("admin.reviews", review_id=review_id))
+    raw_payload = request.form.get("payload_json", "")
+    try:
+        corrected = json.loads(raw_payload)
+        if not isinstance(corrected, dict):
+            raise ValueError("修正内容必须是 JSON 对象")
+    except (json.JSONDecodeError, ValueError) as exc:
+        flash(f"修正 JSON 无法解析：{exc}", "error")
+        return redirect(url_for("admin.reviews", review_id=review_id))
+    db = get_db()
+    try:
+        result = correct_review(
+            db,
+            review_id,
+            reviewer_id=g.user["id"],
+            reviewer_name=g.user.get("display_name") or g.user["username"],
+            reason=reason,
+            corrected_payload=corrected,
+        )
+        db.commit()
+        flash(f"已生成新的待审记录 #{result['review_id']}。", "success")
+        return redirect(url_for("admin.reviews", review_id=result["review_id"]))
+    except (ReviewNotFoundError, ReviewStateError, ReviewError, ValueError) as exc:
+        db.rollback()
+        flash(str(exc), "error")
+        return redirect(url_for("admin.reviews", review_id=review_id))
 
 
 @bp.route("/admin/crawl/start", methods=["POST"])

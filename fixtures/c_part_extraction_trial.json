@@ -1,0 +1,515 @@
+{
+  "dataset_name": "campuscomp-synthetic-trial",
+  "dataset_version": "c12-v1",
+  "parser_version": "fixture-v1",
+  "samples": [
+    {
+      "sample_id": "synthetic:normal_datetime",
+      "case": "normal_datetime",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:date_only",
+      "case": "date_only",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:date:2027-04-01"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-002/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:date:2027-04-01"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-002/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:unknown_deadline",
+      "case": "unknown_deadline",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:unknown:not_published"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-003/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:unknown:not_published"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-003/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:multiple_deadlines",
+      "case": "multiple_deadlines",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:competition_schedule:date:2027-05-15",
+          "deadline:organizer_registration:datetime:2027-03-20T09:00:00+00:00",
+          "deadline:school_selection:date:2027-02-10"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-004/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:competition_schedule:date:2027-05-15",
+          "deadline:organizer_registration:datetime:2027-03-20T09:00:00+00:00",
+          "deadline:school_selection:date:2027-02-10"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-004/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:missing_major",
+      "case": "missing_major",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "level:本科"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-005/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "level:本科"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-005/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:missing_grade",
+      "case": "missing_grade",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "level:博士",
+          "level:硕士",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-006/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "level:博士",
+          "level:硕士",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-006/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:delayed_v2",
+      "case": "delayed_v2",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-20T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-20T10:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:cross_edition",
+      "case": "cross_edition",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:date:2028-03-15"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001-2028/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:date:2028-03-15"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001-2028/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:cross_track",
+      "case": "cross_track",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:date:2027-03-15"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001-ai/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:date:2027-03-15"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-001-ai/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:different_school",
+      "case": "different_school",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术",
+          "school_scope:示例大学"
+        ],
+        "deadlines": [
+          "deadline:school_selection:datetime:2027-01-10T04:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-007/entry"
+        ]
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术",
+          "school_scope:示例大学"
+        ],
+        "deadlines": [
+          "deadline:school_selection:datetime:2027-01-10T04:00:00+00:00"
+        ],
+        "entry_url": [
+          "entry_url:https://example.org/campuscomp-samples/synthetic-007/entry"
+        ]
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:missing_entry",
+      "case": "missing_entry",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": []
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:organizer_registration:datetime:2027-03-15T10:00:00+00:00"
+        ],
+        "entry_url": []
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    },
+    {
+      "sample_id": "synthetic:event_only",
+      "case": "event_only",
+      "sample_type": "synthetic",
+      "retention_confirmed": false,
+      "parser_version": "fixture-v1",
+      "predicted": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:competition_schedule:date:2027-06-01",
+          "event_date:2027-06-01"
+        ],
+        "entry_url": []
+      },
+      "annotation_a": null,
+      "annotation_b": null,
+      "adjudicated": null,
+      "annotator_a": null,
+      "annotator_b": null,
+      "reviewer": null,
+      "reviewed_at": null,
+      "reference": {
+        "eligibility": [
+          "grade_max:4",
+          "grade_min:1",
+          "level:本科",
+          "major:计算机科学与技术"
+        ],
+        "deadlines": [
+          "deadline:competition_schedule:date:2027-06-01",
+          "event_date:2027-06-01"
+        ],
+        "entry_url": []
+      },
+      "reference_note": "由合成样本规范生成的回归参照，不是人工标注"
+    }
+  ]
+}

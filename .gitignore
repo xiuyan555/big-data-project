@@ -11,3 +11,4 @@ data/*.log
 data/test-inbox/
 instance/
 *.zip
+.idea/

@@ -17,13 +17,13 @@ def _escape_like(value: str) -> str:
 
 def all_competitions(connection: sqlite3.Connection) -> list[dict]:
     return _dicts(connection.execute(
-        "SELECT * FROM competition ORDER BY id DESC"
+        "SELECT * FROM competition WHERE review_status = 'approved' ORDER BY id DESC"
     ).fetchall())
 
 
 def get_competition(connection: sqlite3.Connection, competition_id: int) -> dict | None:
     row = connection.execute(
-        "SELECT * FROM competition WHERE id = ?", (competition_id,)
+        "SELECT * FROM competition WHERE id = ? AND review_status = 'approved'", (competition_id,)
     ).fetchone()
     return dict(row) if row else None
 
@@ -79,7 +79,7 @@ def list_competitions(
     page: int = 1,
     per_page: int = 9,
 ) -> tuple[list[dict], int]:
-    conditions: list[str] = []
+    conditions: list[str] = ["review_status = 'approved'"]
     params: list = []
     if query:
         like = f"%{_escape_like(query)}%"
@@ -116,6 +116,7 @@ def total_pages(total: int, per_page: int) -> int:
 def categories(connection: sqlite3.Connection) -> list[str]:
     rows = connection.execute(
         "SELECT category, COUNT(*) AS amount FROM competition "
+        "WHERE review_status = 'approved' "
         "GROUP BY category ORDER BY amount DESC, category ASC"
     ).fetchall()
     return [row["category"] for row in rows if row["category"]]
@@ -126,8 +127,9 @@ def upcoming_competitions(
 ) -> list[dict]:
     rows = connection.execute(
         "SELECT * FROM competition "
-        "WHERE registration_deadline IS NULL OR registration_deadline = '' "
-        "OR substr(registration_deadline, 1, 10) >= date('now', 'localtime') "
+        "WHERE review_status = 'approved' AND ("
+        "registration_deadline IS NULL OR registration_deadline = '' "
+        "OR substr(registration_deadline, 1, 10) >= date('now', 'localtime')) "
         "ORDER BY CASE WHEN registration_deadline IS NULL "
         "OR registration_deadline = '' THEN 1 ELSE 0 END, "
         "registration_deadline ASC, id DESC LIMIT ?",
@@ -140,7 +142,7 @@ def related_competitions(
     connection: sqlite3.Connection, category: str, exclude_id: int, limit: int = 3
 ) -> list[dict]:
     rows = connection.execute(
-        "SELECT * FROM competition WHERE category = ? AND id != ? "
+        "SELECT * FROM competition WHERE review_status = 'approved' AND category = ? AND id != ? "
         "ORDER BY CASE WHEN registration_deadline IS NULL "
         "OR registration_deadline = '' THEN 1 ELSE 0 END, "
         "registration_deadline ASC LIMIT ?",
@@ -167,7 +169,7 @@ def subscribed_competitions(connection: sqlite3.Connection, user_id: int) -> lis
     rows = connection.execute(
         "SELECT c.*, s.created_at AS subscribed_at "
         "FROM subscribe s JOIN competition c ON c.id = s.competition_id "
-        "WHERE s.user_id = ? "
+        "WHERE s.user_id = ? AND c.review_status = 'approved' "
         "ORDER BY CASE WHEN c.registration_deadline IS NULL "
         "OR c.registration_deadline = '' THEN 1 ELSE 0 END, "
         "c.registration_deadline ASC",
@@ -177,13 +179,15 @@ def subscribed_competitions(connection: sqlite3.Connection, user_id: int) -> lis
 
 
 def stats(connection: sqlite3.Connection) -> dict:
-    total = int(connection.execute("SELECT COUNT(*) FROM competition").fetchone()[0])
+    total = int(connection.execute(
+        "SELECT COUNT(*) FROM competition WHERE review_status = 'approved'"
+    ).fetchone()[0])
     categories_count = int(connection.execute(
-        "SELECT COUNT(DISTINCT category) FROM competition"
+        "SELECT COUNT(DISTINCT category) FROM competition WHERE review_status = 'approved'"
     ).fetchone()[0])
     upcoming = int(connection.execute(
-        "SELECT COUNT(*) FROM competition WHERE registration_deadline IS NOT NULL "
-        "AND registration_deadline != '' "
+        "SELECT COUNT(*) FROM competition WHERE review_status = 'approved' "
+        "AND registration_deadline IS NOT NULL AND registration_deadline != '' "
         "AND substr(registration_deadline, 1, 10) >= date('now', 'localtime')"
     ).fetchone()[0])
     return {

@@ -1,0 +1,86 @@
+{
+  "sample_type": "real",
+  "source_id": "demo-official",
+  "source_name": "本地审核演示来源",
+  "external_key": "cpart-review-2027",
+  "title": "校园数据分析挑战赛（本地审核演示）",
+  "organizer": "本地审核演示来源（非真实赛事）",
+  "category": "数据分析",
+  "summary": "用于演示真实通知待审、字段证据对照、批准发布、驳回和修正流程的本地数据，不代表真实赛事公告。",
+  "edition": "2027",
+  "track": "本科组",
+  "source_url": "https://demo-official.example/notices/2027-001",
+  "school_scope": "示例大学",
+  "allowed_levels": ["本科"],
+  "allowed_majors": ["计算机科学与技术", "数据科学与大数据技术"],
+  "grade_min": 1,
+  "grade_max": 4,
+  "deadlines": [
+    {
+      "kind": "school_selection",
+      "precision": "date",
+      "on_date": "2027-03-20",
+      "evidence": {
+        "quote": "本地审核演示：校内选拔截止日期为 2027 年 3 月 20 日",
+        "source_url": "https://demo-official.example/notices/2027-001",
+        "captured_at": "2026-12-19T10:00:00+08:00",
+        "origin": "editorial",
+        "version": "demo-review-v1"
+      }
+    },
+    {
+      "kind": "organizer_registration",
+      "precision": "datetime",
+      "at": "2027-04-15T18:00:00+08:00",
+      "evidence": {
+        "quote": "本地审核演示：主办方报名截止时间为 2027 年 4 月 15 日 18:00",
+        "source_url": "https://demo-official.example/notices/2027-001",
+        "captured_at": "2026-12-19T10:00:00+08:00",
+        "origin": "editorial",
+        "version": "demo-review-v1"
+      }
+    },
+    {
+      "kind": "competition_schedule",
+      "precision": "date",
+      "on_date": "2027-05-20",
+      "evidence": {
+        "quote": "本地审核演示：比赛日期为 2027 年 5 月 20 日",
+        "source_url": "https://demo-official.example/notices/2027-001",
+        "captured_at": "2026-12-19T10:00:00+08:00",
+        "origin": "editorial",
+        "version": "demo-review-v1"
+      }
+    }
+  ],
+  "entry_url": "https://demo-official.example/notices/2027-001/entry",
+  "event_date": "2027-05-20",
+  "tags": ["本地演示", "数据分析"],
+  "skill_tags": ["python", "sql", "数据分析"],
+  "field_evidence": {
+    "title": {
+      "quote": "本地审核演示通知标题：校园数据分析挑战赛",
+      "source_url": "https://demo-official.example/notices/2027-001",
+      "captured_at": "2026-12-19T10:00:00+08:00",
+      "origin": "editorial",
+      "version": "demo-review-v1"
+    },
+    "eligibility": {
+      "quote": "本地审核演示：示例大学本科一年级至四年级学生可报名，专业范围以列表为准",
+      "source_url": "https://demo-official.example/notices/2027-001",
+      "captured_at": "2026-12-19T10:00:00+08:00",
+      "origin": "editorial",
+      "version": "demo-review-v1"
+    },
+    "entry_url": {
+      "quote": "本地审核演示：报名入口地址仅用于页面展示",
+      "source_url": "https://demo-official.example/notices/2027-001",
+      "captured_at": "2026-12-19T10:00:00+08:00",
+      "origin": "editorial",
+      "version": "demo-review-v1"
+    }
+  },
+  "body": "【本地审核演示数据】本通知不是真实采集结果，仅用于演示待审、修正、驳回和发布流程。",
+  "notice_version": 1,
+  "parser_version": "demo-review-v1"
+}

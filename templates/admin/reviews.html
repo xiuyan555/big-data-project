@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}通知审核 · 赛知 CampusComp AI{% endblock %}
+
+{% macro display_value(value) -%}
+  {%- if value is none -%}未公开
+  {%- elif value is mapping -%}
+    {%- for key, item in value.items() -%}{{ key }}={{ item }}{% if not loop.last %} · {% endif %}{%- endfor -%}
+  {%- elif value is sequence and value is not string -%}
+    {{ value|join('、') if value else '未列出' }}
+  {%- else -%}{{ value }}{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+  <section class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <span class="eyebrow">Notice review</span>
+      <h1 class="section-title mt-2">通知审核</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">真实通知先进入待审区；批准后才进入公开赛事，已发布赛事的延期更新不会提前替换当前截止。</p>
+    </div>
+    <div class="flex gap-2">
+      <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary btn-sm">来源与采集</a>
+      <a href="{{ url_for('admin.reviews', status=status) }}" class="btn btn-secondary btn-sm">刷新</a>
+    </div>
+  </section>
+
+  <div class="mt-5 flex flex-wrap gap-2">
+    {% for key, label in [('pending', '待审'), ('approved', '已发布'), ('rejected', '已驳回'), ('superseded', '已替代'), ('all', '全部')] %}
+      <a href="{{ url_for('admin.reviews', status=key) }}"
+         class="rounded-full border px-4 py-1.5 text-xs {{ 'border-moss-700 bg-moss-700 text-white' if status == key else 'border-ink/10 bg-white text-ink/55' }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <div class="mt-6 grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <aside class="panel max-h-[75vh] overflow-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold">审核记录</h2>
+        <span class="text-xs text-ink/40">{{ items|length }} 条</span>
+      </div>
+      {% if not items %}
+        <p class="mt-8 text-center text-sm text-ink/45">当前筛选下没有审核记录。</p>
+      {% endif %}
+      <div class="mt-4 space-y-2">
+        {% for item in items %}
+          <a href="{{ url_for('admin.reviews', status=status, review_id=item.id) }}"
+             class="block rounded-xl border p-3 transition {{ 'border-moss-400 bg-moss-50/70' if selected_id == item.id else 'border-ink/8 bg-white hover:border-moss-200' }}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="badge {{ 'bg-amber-50 text-amber-700' if item.status == 'pending' else 'bg-moss-50 text-moss-700' }}">{{ item.status }}</span>
+              <span class="text-[10px] text-ink/35">#{{ item.id }}</span>
+            </div>
+            <p class="mt-2 text-sm font-semibold text-ink/80">{{ item.competition_title or '新赛事待发布' }}</p>
+            <p class="mt-1 text-[11px] text-ink/40">通知版本 #{{ item.notice_version_id }} · {{ item.created_at|format_short_datetime }}</p>
+          </a>
+        {% endfor %}
+      </div>
+    </aside>
+
+    <section class="panel">
+      {% if not detail %}
+        <div class="py-20 text-center text-sm text-ink/45">选择左侧审核记录查看字段证据和操作。</div>
+      {% else %}
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-ink/8 pb-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="badge {{ 'bg-amber-50 text-amber-700' if detail.review.status == 'pending' else 'bg-moss-50 text-moss-700' }}">{{ detail.review.status }}</span>
+              <span class="text-xs text-ink/40">记录 #{{ detail.review.id }} · 赛事 #{{ detail.review.competition_id }}</span>
+            </div>
+            <h2 class="mt-3 text-2xl font-bold tracking-tight">{{ detail.proposed.title or '未命名通知' }}</h2>
+            <p class="mt-1 text-xs text-ink/45">{{ detail.proposed.organizer }} · {{ detail.proposed.edition }} · {{ detail.proposed.track }}</p>
+          </div>
+          <div class="rounded-xl border border-ink/8 bg-canvas/60 px-3 py-2 text-xs text-ink/50">
+            {% if detail.published %}当前公开版本 v{{ detail.published.version }}{% else %}尚未公开{% endif %}
+          </div>
+        </div>
+
+        <div class="mt-5 grid gap-4 md:grid-cols-2">
+          <article class="rounded-xl border border-ink/8 bg-white p-4">
+            <p class="eyebrow">Proposed</p>
+            <dl class="mt-3 space-y-2 text-sm">
+              <div class="flex justify-between gap-4"><dt class="text-ink/40">学校范围</dt><dd class="text-right text-ink/65">{{ detail.proposed.school_scope or '未限定/未公布' }}</dd></div>
+              <div class="flex justify-between gap-4"><dt class="text-ink/40">报名入口</dt><dd class="break-all text-right text-ink/65">{{ detail.proposed.entry_url or '未公布' }}</dd></div>
+              <div class="flex justify-between gap-4"><dt class="text-ink/40">解析版本</dt><dd class="text-right text-ink/65">{{ detail.proposed.parser_version }}</dd></div>
+            </dl>
+            {% if detail.proposed.organizer_deadline %}
+              <p class="mt-4 rounded-lg bg-canvas px-3 py-2 text-xs text-ink/55">主办方截止：{{ detail.proposed.organizer_deadline.precision }} · {{ detail.proposed.organizer_deadline.at or detail.proposed.organizer_deadline.on_date or '未公布' }}</p>
+            {% endif %}
+          </article>
+          <article class="rounded-xl border border-ink/8 bg-white p-4">
+            <p class="eyebrow">Deadline evidence</p>
+            <div class="mt-3 space-y-2">
+              {% for deadline in detail.proposed.deadlines %}
+                <div class="rounded-lg bg-canvas px-3 py-2 text-xs">
+                  <p class="font-semibold text-ink/70">{{ deadline.kind }} · {{ deadline.precision }}</p>
+                  <p class="mt-1 text-ink/50">{{ deadline.at or deadline.on_date or deadline.unknown_reason or '未公布' }}</p>
+                  <blockquote class="mt-1 border-l-2 border-moss-300 pl-2 text-ink/50">{{ deadline.evidence.quote }}</blockquote>
+                </div>
+              {% endfor %}
+            </div>
+          </article>
+        </div>
+
+        <div class="mt-6">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold">字段与原文证据对照</h3>
+            <span class="text-xs text-ink/40">{{ detail.field_comparison|selectattr('changed')|list|length }} 项变化</span>
+          </div>
+          <div class="mt-3 overflow-x-auto rounded-xl border border-ink/8">
+            <table class="w-full min-w-[760px] text-left text-xs">
+              <thead class="bg-canvas text-ink/45">
+                <tr><th class="p-3">字段</th><th class="p-3">当前公开值</th><th class="p-3">待审值</th><th class="p-3">原文证据</th></tr>
+              </thead>
+              <tbody>
+                {% for item in detail.field_comparison %}
+                  <tr class="border-t border-ink/6 {{ 'bg-amber-50/40' if item.changed else '' }}">
+                    <th class="p-3 font-semibold text-ink/65">{{ item.field }}</th>
+                    <td class="p-3 text-ink/50">{{ display_value(item.published) }}</td>
+                    <td class="p-3 font-semibold text-ink/75">{{ display_value(item.proposed) }}</td>
+                    <td class="p-3 text-ink/55">
+                      {% if item.evidence %}
+                        <blockquote class="border-l-2 border-moss-300 pl-2">{{ item.evidence.quote }}</blockquote>
+                        {% if item.evidence.source_url %}<a class="mt-1 inline-block text-moss-700 underline" href="{{ item.evidence.source_url }}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>{% endif %}
+                      {% else %}
+                        <span class="text-ink/35">未提供证据</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {% if detail.review.status == 'pending' %}
+          <div class="mt-6 rounded-xl border border-ink/8 bg-canvas/50 p-5">
+            <h3 class="text-base font-bold">审核操作</h3>
+            <form method="post" action="{{ url_for('admin.approve_review_route', review_id=detail.review.id) }}" class="mt-3 grid gap-3">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label class="text-xs text-ink/50">审核原因<textarea name="reason" rows="2" required minlength="3" class="mt-1 w-full rounded-lg border border-ink/10 bg-white p-2 text-sm" placeholder="填写核验依据（至少 3 个字符）"></textarea></label>
+              <div class="flex flex-wrap gap-2">
+                <button class="btn btn-primary btn-sm" type="submit">批准并发布</button>
+              </div>
+            </form>
+            <form method="post" action="{{ url_for('admin.reject_review_route', review_id=detail.review.id) }}" class="mt-3 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label class="min-w-[240px] flex-1 text-xs text-ink/50">驳回原因<textarea name="reason" rows="2" required minlength="3" class="mt-1 w-full rounded-lg border border-ink/10 bg-white p-2 text-sm" placeholder="填写驳回原因（至少 3 个字符）"></textarea></label>
+              <button class="btn btn-secondary btn-sm" type="submit">驳回</button>
+            </form>
+          </div>
+        {% endif %}
+
+        {% if detail.review.status in ['pending', 'rejected'] %}
+          <details class="mt-5 rounded-xl border border-ink/8 p-4">
+            <summary class="cursor-pointer text-sm font-bold text-ink/70">修正后重新待审</summary>
+            <form method="post" action="{{ url_for('admin.correct_review_route', review_id=detail.review.id) }}" class="mt-3 grid gap-3">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label class="text-xs text-ink/50">修正说明<input name="reason" required minlength="3" class="mt-1 w-full rounded-lg border border-ink/10 bg-white p-2 text-sm" /></label>
+              <label class="text-xs text-ink/50">修正后的通知 JSON<textarea name="payload_json" rows="16" class="mt-1 w-full rounded-lg border border-ink/10 bg-white p-3 font-mono text-xs">{{ detail.payload|tojson(indent=2) }}</textarea></label>
+              <div><button class="btn btn-primary btn-sm" type="submit">提交修正并重新待审</button></div>
+            </form>
+          </details>
+        {% endif %}
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}
