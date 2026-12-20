@@ -153,7 +153,21 @@ CREATE TABLE IF NOT EXISTS recommendation_cache (
     created_at    TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES "user" (id) ON DELETE CASCADE
 );
+-- 推荐反馈与收藏：每个用户对每个赛事保留一行。
+CREATE TABLE IF NOT EXISTS recommendation_feedback (
+    user_id        INTEGER NOT NULL,
+    competition_id INTEGER NOT NULL,
+    feedback       TEXT CHECK (feedback IN ('like', 'dislike', 'applied', 'hidden')),
+    is_favorite    INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1)),
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    PRIMARY KEY (user_id, competition_id),
+    FOREIGN KEY (user_id) REFERENCES "user" (id) ON DELETE CASCADE,
+    FOREIGN KEY (competition_id) REFERENCES competition (id) ON DELETE CASCADE
+);
 
+CREATE INDEX IF NOT EXISTS idx_recommendation_feedback_user
+    ON recommendation_feedback (user_id, feedback, is_favorite);
 -- 爬虫批次、逐行日志和原始解析记录，供管理员页面查看。
 CREATE TABLE IF NOT EXISTS crawl_run (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,

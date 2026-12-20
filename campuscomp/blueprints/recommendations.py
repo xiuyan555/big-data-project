@@ -9,6 +9,7 @@ from flask import (
     g,
     redirect,
     render_template,
+    request,
     url_for,
 )
 
@@ -24,8 +25,17 @@ from ..services.ai_recommender import (
     recommendation_pool,
     save_cache,
 )
-from ..services.catalog import all_competitions
+from ..services.catalog import all_competitions, get_competition, subscription_ids
 from ..services.eligibility import evaluate_eligibility
+from ..services.feedback import (
+    VALID_FEEDBACK,
+    favorite_competitions,
+    hidden_competition_ids,
+    load_feedback_map,
+    set_feedback,
+    toggle_favorite,
+)
+from ..utils import safe_next_url
 
 
 bp = Blueprint("recommendations", __name__)
@@ -52,11 +62,16 @@ def _rec_items(cache_result: dict | None, by_id: dict, profile: dict) -> list[di
 @login_required
 def index():
     db = get_db()
+    feedback_map = load_feedback_map(db, g.user["id"])
+    hidden_ids = hidden_competition_ids(db, g.user["id"])
     competitions = all_competitions(db)
     by_id = {item["id"]: item for item in competitions}
     profile = profile_payload(g.user)
     pool, pool_meta = recommendation_pool(
-        competitions, profile, config=current_app.config
+        competitions,
+        profile,
+        config=current_app.config,
+        hidden_ids=hidden_ids,
     )
     current_profile_hash = profile_hash(profile)
     current_catalog_hash = catalog_hash(pool, current_app.config)
@@ -69,9 +84,14 @@ def index():
     )
     cache_result = cache["result"] if cache_usable else None
     stale = bool(cache) and not cache_usable
+    items = _rec_items(cache_result, by_id, profile)
+    for item in items:
+        state = feedback_map.get(item["competition"]["id"], {})
+        item["feedback"] = state.get("feedback")
+        item["is_favorite"] = bool(state.get("is_favorite"))
     return render_template(
         "recommendations.html",
-        items=_rec_items(cache_result, by_id, profile),
+        items=items,
         cache_result=cache_result,
         cache=cache,
         stale=stale,
@@ -97,8 +117,12 @@ def generate():
             abort(429, description="生成推荐过于频繁，请稍后再试。")
     competitions = all_competitions(db)
     profile = profile_payload(g.user)
+    hidden_ids = hidden_competition_ids(db, g.user["id"])
     pool, _pool_meta = recommendation_pool(
-        competitions, profile, config=current_app.config
+        competitions,
+        profile,
+        config=current_app.config,
+        hidden_ids=hidden_ids,
     )
     result = generate_recommendations(current_app.config, profile, pool)
     save_cache(
@@ -118,3 +142,54 @@ def generate():
     else:
         flash("AI 推荐已生成，并写入缓存。", "success")
     return redirect(url_for("recommendations.index"))
+
+
+@bp.route("/recommendations/<int:competition_id>/feedback", methods=["POST"])
+@login_required
+def save_feedback(competition_id: int):
+    db = get_db()
+    if get_competition(db, competition_id) is None:
+        abort(404)
+
+    value = (request.form.get("feedback") or "").strip()
+    if value not in VALID_FEEDBACK:
+        abort(400, description="无效的推荐反馈")
+
+    current = db.execute(
+        "SELECT feedback FROM recommendation_feedback "
+        "WHERE user_id = ? AND competition_id = ?",
+        (g.user["id"], competition_id),
+    ).fetchone()
+    new_value = None if current and current["feedback"] == value else value
+    set_feedback(db, g.user["id"], competition_id, new_value)
+    db.commit()
+    flash("推荐反馈已保存。", "success")
+    return redirect(safe_next_url(
+        request.form.get("next"),
+        url_for("recommendations.index"),
+    ))
+
+
+@bp.route("/recommendations/<int:competition_id>/favorite", methods=["POST"])
+@login_required
+def toggle_favorite_route(competition_id: int):
+    db = get_db()
+    if get_competition(db, competition_id) is None:
+        abort(404)
+    favorited = toggle_favorite(db, g.user["id"], competition_id)
+    db.commit()
+    flash("已收藏该赛事。" if favorited else "已取消收藏。", "success")
+    return redirect(safe_next_url(
+        request.form.get("next"),
+        url_for("recommendations.index"),
+    ))
+
+@bp.route("/favorites")
+@login_required
+def favorites():
+    db = get_db()
+    return render_template(
+        "favorites.html",
+        competitions=favorite_competitions(db, g.user["id"]),
+        subscribed_ids=subscription_ids(db, g.user["id"]),
+    )

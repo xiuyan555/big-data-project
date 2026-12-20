@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import competition_card with context %}
+{% block title %}我的收藏 · 赛知 CampusComp AI{% endblock %}
+
+{% block content %}
+  <section class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <span class="eyebrow">My favorites</span>
+      <h1 class="section-title mt-2">我的收藏</h1>
+      <p class="mt-3 max-w-2xl text-sm leading-6 text-ink/50">
+        这里是你在 AI 推荐页收藏的赛事，共 {{ competitions|length }} 项。
+      </p>
+    </div>
+    <a href="{{ url_for('recommendations.index') }}" class="btn btn-secondary">返回 AI 推荐</a>
+  </section>
+
+  {% if competitions %}
+    <div class="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {% for comp in competitions %}
+        {{ competition_card(comp, subscribed_ids) }}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="panel mt-6 flex flex-col items-center justify-center py-16 text-center">
+      <h2 class="text-lg font-bold">还没有收藏赛事</h2>
+      <p class="mt-2 max-w-md text-sm leading-6 text-ink/50">
+        去 AI 推荐页点击“☆ 收藏”，喜欢的赛事会出现在这里。
+      </p>
+      <a href="{{ url_for('recommendations.index') }}" class="btn btn-primary mt-5">去 AI 推荐页</a>
+    </div>
+  {% endif %}
+{% endblock %}

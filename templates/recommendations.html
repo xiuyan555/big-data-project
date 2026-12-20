@@ -108,6 +108,49 @@
                   <div class="h-1.5 max-w-xs flex-1 overflow-hidden rounded-full bg-ink/[0.05]"><div class="h-full rounded-full bg-moss-500" style="width: {{ item.match_score }}%"></div></div>
                   <a href="{{ url_for('competitions.detail', competition_id=item.competition.id) }}" class="ml-4 text-xs font-semibold text-moss-700 hover:text-moss-800">查看详情 →</a>
                 </div>
+                                  <div class="mt-3 flex flex-wrap items-center gap-2">
+                  <form method="post"
+                        action="{{ url_for('recommendations.save_feedback', competition_id=item.competition.id) }}"
+                        class="flex flex-wrap items-center gap-1.5">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ url_for('recommendations.index') }}">
+
+                    <button type="submit" name="feedback" value="like"
+                            aria-pressed="{{ 'true' if item.feedback == 'like' else 'false' }}"
+                            class="rounded-full border px-3 py-1 text-xs transition {{ 'border-moss-300 bg-moss-50 text-moss-700' if item.feedback == 'like' else 'border-ink/10 text-ink/50 hover:border-moss-200 hover:text-moss-700' }}">
+                      喜欢
+                    </button>
+
+                    <button type="submit" name="feedback" value="dislike"
+                            aria-pressed="{{ 'true' if item.feedback == 'dislike' else 'false' }}"
+                            class="rounded-full border px-3 py-1 text-xs transition {{ 'border-moss-300 bg-moss-50 text-moss-700' if item.feedback == 'dislike' else 'border-ink/10 text-ink/50 hover:border-moss-200 hover:text-moss-700' }}">
+                      不喜欢
+                    </button>
+
+                    <button type="submit" name="feedback" value="applied"
+                            aria-pressed="{{ 'true' if item.feedback == 'applied' else 'false' }}"
+                            class="rounded-full border px-3 py-1 text-xs transition {{ 'border-moss-300 bg-moss-50 text-moss-700' if item.feedback == 'applied' else 'border-ink/10 text-ink/50 hover:border-moss-200 hover:text-moss-700' }}">
+                      已报名
+                    </button>
+
+                    <button type="submit" name="feedback" value="hidden"
+                            aria-pressed="{{ 'true' if item.feedback == 'hidden' else 'false' }}"
+                            class="rounded-full border px-3 py-1 text-xs transition {{ 'border-red-200 bg-red-50 text-red-600' if item.feedback == 'hidden' else 'border-ink/10 text-ink/50 hover:border-red-200 hover:text-red-600' }}">
+                      隐藏
+                    </button>
+                  </form>
+
+                  <form method="post"
+                        action="{{ url_for('recommendations.toggle_favorite_route', competition_id=item.competition.id) }}"
+                        class="ml-auto">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ url_for('recommendations.index') }}">
+                    <button type="submit"
+                            class="rounded-full border px-3 py-1 text-xs transition {{ 'border-amber-300 bg-amber-50 text-amber-700' if item.is_favorite else 'border-ink/10 text-ink/50 hover:border-amber-300 hover:text-amber-700' }}">
+                      {{ '★ 已收藏' if item.is_favorite else '☆ 收藏' }}
+                    </button>
+                  </form>
+                </div>
               </article>
             {% endfor %}
           </div>
