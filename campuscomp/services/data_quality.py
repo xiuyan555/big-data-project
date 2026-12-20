@@ -12,6 +12,7 @@ from .cleaning import (
     is_informational_title,
     normalize_date,
 )
+from .snapshots import evidence_excerpt, record_competition_snapshots
 
 
 def competition_quality_summary(
@@ -59,11 +60,11 @@ def competition_quality_summary(
     }
 
 
-def backfill_from_detail_content(connection) -> dict:
+def backfill_from_detail_content(connection, *, run_id: int | None = None) -> dict:
     """从已入库的详情正文补齐缺失的报名时间、截止时间和主办方。"""
     rows = connection.execute(
         "SELECT id, organizer, registration_start, registration_deadline, "
-        "detail_content, published_at FROM competition "
+        "detail_content, published_at, source_url FROM competition "
         "WHERE detail_content IS NOT NULL AND detail_content != '' "
         "AND (registration_start IS NULL OR registration_start = '' "
         "OR registration_deadline IS NULL OR registration_deadline = '' "
@@ -94,12 +95,26 @@ def backfill_from_detail_content(connection) -> dict:
             filled["organizer"] += 1
         if not updates:
             continue
+        old_values = {key: row[key] for key in updates}
+        new_values = dict(updates)
         updates["updated_at"] = now_iso()
         assignments = ", ".join(f"{key} = ?" for key in updates)
         connection.execute(
             f"UPDATE competition SET {assignments} WHERE id = ?",
             [*updates.values(), row["id"]],
         )
+        if run_id is not None:
+            record_competition_snapshots(
+                connection,
+                competition_id=int(row["id"]),
+                run_id=run_id,
+                crawl_item_id=None,
+                old_values=old_values,
+                new_values=new_values,
+                source_url=row["source_url"] or "",
+                evidence_excerpt=evidence_excerpt(detail_content),
+                evidence_source="detail_content",
+            )
         filled["rows"] += 1
     return filled
 

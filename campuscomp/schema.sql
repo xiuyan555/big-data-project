@@ -227,3 +227,27 @@ CREATE INDEX IF NOT EXISTS idx_outbox_status
     ON outbox (status, next_attempt_at, id);
 CREATE INDEX IF NOT EXISTS idx_outbox_user
     ON outbox (user_id, id DESC);
+-- 赛事字段变更快照：记录字段旧值/新值、触发批次和抓取证据。
+CREATE TABLE IF NOT EXISTS competition_snapshot (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id   INTEGER NOT NULL,
+    run_id           INTEGER,
+    crawl_item_id    INTEGER,
+    change_type      TEXT NOT NULL DEFAULT 'updated'
+                     CHECK (change_type IN ('created', 'updated')),
+    field_name       TEXT NOT NULL,
+    old_value        TEXT,
+    new_value        TEXT,
+    source_url       TEXT,
+    evidence_excerpt TEXT,
+    evidence_source  TEXT,
+    created_at       TEXT NOT NULL,
+    FOREIGN KEY (competition_id) REFERENCES competition (id) ON DELETE CASCADE,
+    FOREIGN KEY (run_id) REFERENCES crawl_run (id) ON DELETE SET NULL,
+    FOREIGN KEY (crawl_item_id) REFERENCES crawl_item (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_competition_snapshot_competition
+    ON competition_snapshot (competition_id, id);
+CREATE INDEX IF NOT EXISTS idx_competition_snapshot_run
+    ON competition_snapshot (run_id, id);

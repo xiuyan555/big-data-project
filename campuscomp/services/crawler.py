@@ -26,6 +26,7 @@ from .notifications import (
     notify_new_competitions,
     sync_deadline_reminders,
 )
+from .snapshots import evidence_excerpt, record_competition_snapshots
 from .parsers import ParserError, crawl_source
 from .sources import SourceConfigError, load_source_config
 
@@ -182,7 +183,7 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
 
         trigger_label = "定时自动" if trigger == "auto" else "管理员手动"
         emit("info", f"{trigger_label}启动爬虫，本次共 {len(selected)} 个来源")
-        backfilled = backfill_from_detail_content(connection)
+        backfilled = backfill_from_detail_content(connection, run_id=run_id)
         total_updated += backfilled["rows"]
         if backfilled["rows"]:
             emit(
@@ -292,6 +293,12 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                     changed = _merge_existing_fields(existing, cleaned)
                     if changed:
                         changed_fields = list(changed)
+                        old_values = {
+                            field: existing.get(field) for field in changed_fields
+                        }
+                        new_values = {
+                            field: changed[field] for field in changed_fields
+                        }
                         changed["fetched_at"] = now_iso()
                         changed["updated_at"] = now_iso()
                         assignments = ", ".join(f"{column} = ?" for column in changed)
@@ -301,7 +308,7 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                         )
                         existing.update(changed)
                         total_updated += 1
-                        connection.execute(
+                        crawl_cursor = connection.execute(
                             "INSERT INTO crawl_item "
                             "(run_id, source_id, source_name, title, detail_url, raw_json, "
                             "status, created_at) "
@@ -310,6 +317,33 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                                 run_id, source.get("id", ""), source_name,
                                 cleaned["title"], cleaned["detail_url"], raw_json, now_iso(),
                             ),
+                        )
+                        evidence_text = evidence_excerpt(
+                            cleaned.get("detail_content")
+                            or cleaned.get("summary")
+                            or raw_json
+                        )
+                        evidence_source = (
+                            "detail_content"
+                            if cleaned.get("detail_content")
+                            else "summary"
+                            if cleaned.get("summary")
+                            else "raw_json"
+                        )
+                        record_competition_snapshots(
+                            connection,
+                            competition_id=existing["id"],
+                            run_id=run_id,
+                            crawl_item_id=crawl_cursor.lastrowid,
+                            old_values=old_values,
+                            new_values=new_values,
+                            source_url=(
+                                cleaned.get("source_url")
+                                or existing.get("source_url")
+                                or ""
+                            ),
+                            evidence_excerpt=evidence_text,
+                            evidence_source=evidence_source,
                         )
                         labels = "、".join(
                             _UPDATE_FIELD_LABELS.get(field, field)
@@ -436,7 +470,7 @@ def _thread_job(app, run_id: int, source_ids: list[str], trigger: str = "manual"
                     f"入库成功：{cleaned['title']}（分类：{cleaned['category']}）",
                 )
 
-        post_backfill = backfill_from_detail_content(connection)
+        post_backfill = backfill_from_detail_content(connection, run_id=run_id)
         if post_backfill["rows"]:
             total_updated += post_backfill["rows"]
             emit(

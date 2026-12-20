@@ -10,6 +10,7 @@ import re
 import sqlite3
 
 from ..utils import clean_text, now_iso
+from .snapshots import evidence_excerpt, record_competition_snapshots
 
 
 DEGREE_ORDER = ("专科", "本科", "硕士", "博士")
@@ -415,7 +416,7 @@ def eligibility_json_for(text: str | None) -> str:
 def backfill_eligibility(connection: sqlite3.Connection) -> int:
     """为旧赛事回填资格条件；已有非空条件不覆盖。"""
     rows = connection.execute(
-        "SELECT id, title, summary, detail_content, eligibility_json "
+        "SELECT id, title, summary, detail_content, eligibility_json, source_url "
         "FROM competition"
     ).fetchall()
     updated = 0
@@ -430,9 +431,32 @@ def backfill_eligibility(connection: sqlite3.Connection) -> int:
         rules = extract_eligibility_rules(text)
         if not rules:
             continue
+        old_value = row["eligibility_json"]
+        new_value = json.dumps(rules, ensure_ascii=False)
         connection.execute(
             "UPDATE competition SET eligibility_json = ?, updated_at = ? WHERE id = ?",
-            (json.dumps(rules, ensure_ascii=False), now_iso(), row["id"]),
+            (new_value, now_iso(), row["id"]),
+        )
+        evidence_text = (
+            row["detail_content"] or row["summary"] or text
+        )
+        evidence_source = (
+            "detail_content"
+            if row["detail_content"]
+            else "summary"
+            if row["summary"]
+            else "text"
+        )
+        record_competition_snapshots(
+            connection,
+            competition_id=int(row["id"]),
+            run_id=None,
+            crawl_item_id=None,
+            old_values={"eligibility_json": old_value},
+            new_values={"eligibility_json": new_value},
+            source_url=row["source_url"] or "",
+            evidence_excerpt=evidence_excerpt(evidence_text),
+            evidence_source=evidence_source,
         )
         updated += 1
     return updated

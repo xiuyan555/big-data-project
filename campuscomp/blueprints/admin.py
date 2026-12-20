@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from flask import (
     Blueprint,
+    abort,
     current_app,
     flash,
     g,
@@ -24,6 +25,7 @@ from ..services.outbox import (
     process_outbox,
 )
 from ..services.scheduler import auto_crawl_status
+from ..services.snapshots import SNAPSHOT_FIELD_LABELS
 from ..services.sources import SourceConfigError, load_source_config
 
 
@@ -71,6 +73,16 @@ def dashboard():
     ]
     mail_summary = outbox_summary(db)
     mail_provider = email_provider_info(current_app.config)
+    snapshots = [
+        dict(row) for row in db.execute(
+            "SELECT s.*, c.title AS competition_title, "
+            "r.trigger AS run_trigger "
+            "FROM competition_snapshot s "
+            "LEFT JOIN competition c ON c.id = s.competition_id "
+            "LEFT JOIN crawl_run r ON r.id = s.run_id "
+            "ORDER BY s.id DESC LIMIT 12"
+        ).fetchall()
+    ]
     return render_template(
         "admin/dashboard.html",
         sources=sources,
@@ -86,6 +98,36 @@ def dashboard():
         raw_items=raw_items,
         outbox=mail_summary,
         email_provider=mail_provider,
+        snapshots=snapshots,
+        snapshot_field_labels=SNAPSHOT_FIELD_LABELS,
+    )
+
+
+@bp.route("/admin/competitions/<int:competition_id>/history")
+@admin_required
+def competition_history(competition_id: int):
+    db = get_db()
+    competition = db.execute(
+        "SELECT id, title, source_name FROM competition WHERE id = ?",
+        (competition_id,),
+    ).fetchone()
+    if competition is None:
+        abort(404)
+    snapshots = [
+        dict(row) for row in db.execute(
+            "SELECT s.*, r.trigger AS run_trigger "
+            "FROM competition_snapshot s "
+            "LEFT JOIN crawl_run r ON r.id = s.run_id "
+            "WHERE s.competition_id = ? "
+            "ORDER BY s.id DESC LIMIT 100",
+            (competition_id,),
+        ).fetchall()
+    ]
+    return render_template(
+        "admin/snapshots.html",
+        competition=dict(competition),
+        snapshots=snapshots,
+        snapshot_field_labels=SNAPSHOT_FIELD_LABELS,
     )
 
 
