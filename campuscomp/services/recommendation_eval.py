@@ -18,6 +18,7 @@ def evaluate_recommendation_result(
     fallback_ids: list[int] | None = None,
     pool_meta: dict | None = None,
     now: datetime | None = None,
+    feedback_by_competition: dict[int, str] | None = None,
 ) -> dict:
     """评估一次推荐结果，不访问网络，也不依赖缓存表结构。"""
     now = now or now_local()
@@ -70,6 +71,15 @@ def evaluate_recommendation_result(
     fallback_set = set(fallback_ids)
     valid_set = set(valid_ids)
     overlap = sorted(valid_set & fallback_set)
+    feedback_map = feedback_by_competition or {}
+    known_feedback = {"like", "dislike", "applied", "hidden"}
+    feedback_counts = Counter(
+        feedback_map.get(item_id)
+        if feedback_map.get(item_id) in known_feedback
+        else "unrated"
+        for item_id in valid_ids
+    )
+    feedback_count = len(valid_ids) - feedback_counts.get("unrated", 0)
     candidate_count = (pool_meta or {}).get("candidate_count")
     return {
         "recommendation_count": len(recommendations),
@@ -95,4 +105,12 @@ def evaluate_recommendation_result(
         "pool_coverage": _round(
             len(valid_set) / candidate_count if candidate_count else None, 2
         ),
+        "feedback_count": feedback_count,
+        "feedback_coverage": _round(
+            feedback_count / len(valid_ids) if valid_ids else None, 2
+        ),
+        "feedback_distribution": {
+            key: feedback_counts.get(key, 0)
+            for key in ("like", "dislike", "applied", "hidden", "unrated")
+        },
     }

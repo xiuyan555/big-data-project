@@ -38,7 +38,8 @@
           <a href="{{ url_for('main.index') }}" class="{{ 'nav-link-active' if ep == 'main.index' else 'nav-link' }}">首页</a>
           <a href="{{ url_for('competitions.index') }}" class="{{ 'nav-link-active' if ep.startswith('competitions.') else 'nav-link' }}">赛事广场</a>
           <a href="{{ url_for('calendar.index') }}" class="{{ 'nav-link-active' if ep.startswith('calendar.') else 'nav-link' }}">竞赛日历</a>
-          <a href="{{ url_for('recommendations.index') }}" class="{{ 'nav-link-active' if ep.startswith('recommendations.') else 'nav-link' }}">AI 推荐</a>
+          <a href="{{ url_for('recommendations.index') }}" class="{{ 'nav-link-active' if ep == 'recommendations.index' else 'nav-link' }}">AI 推荐</a>
+          <a href="{{ url_for('recommendations.favorites') }}" class="{{ 'nav-link-active' if ep == 'recommendations.favorites' else 'nav-link' }}">我的收藏</a>
           <a href="{{ url_for('notifications.index') }}" class="{{ 'nav-link-active' if ep.startswith('notifications.') else 'nav-link' }}">
             通知
             {% if unread_count %}<span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{{ unread_count }}</span>{% endif %}
@@ -82,7 +83,8 @@
         <a href="{{ url_for('main.index') }}" class="{{ 'nav-link-active' if ep == 'main.index' else 'nav-link' }}">首页</a>
         <a href="{{ url_for('competitions.index') }}" class="{{ 'nav-link-active' if ep.startswith('competitions.') else 'nav-link' }}">赛事广场</a>
         <a href="{{ url_for('calendar.index') }}" class="{{ 'nav-link-active' if ep.startswith('calendar.') else 'nav-link' }}">竞赛日历</a>
-        <a href="{{ url_for('recommendations.index') }}" class="{{ 'nav-link-active' if ep.startswith('recommendations.') else 'nav-link' }}">AI 推荐</a>
+        <a href="{{ url_for('recommendations.index') }}" class="{{ 'nav-link-active' if ep == 'recommendations.index' else 'nav-link' }}">AI 推荐</a>
+        <a href="{{ url_for('recommendations.favorites') }}" class="{{ 'nav-link-active' if ep == 'recommendations.favorites' else 'nav-link' }}">我的收藏</a>
         <a href="{{ url_for('notifications.index') }}" class="{{ 'nav-link-active' if ep.startswith('notifications.') else 'nav-link' }}">
           通知{% if unread_count %} <span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] leading-none text-white">{{ unread_count }}</span>{% endif %}
         </a>

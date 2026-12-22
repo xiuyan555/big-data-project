@@ -555,6 +555,7 @@ def recommendation_pool(
     now=None,
     limit: int | None = None,
     min_real: int | None = None,
+    hidden_ids=None,
 ) -> tuple[list[dict], dict]:
     """筛出本次真正送给推荐引擎的赛事池。
 
@@ -583,6 +584,8 @@ def recommendation_pool(
     informational_excluded = 0
     stale_unknown_excluded = 0
     eligibility_excluded = 0
+    hidden_ids = set(hidden_ids or ())
+    hidden_excluded = 0
     unknown_age_days = int(
         config.get(
             "AI_UNKNOWN_DEADLINE_MAX_AGE_DAYS",
@@ -590,6 +593,9 @@ def recommendation_pool(
         )
     )
     for competition in competitions:
+        if competition.get("id") in hidden_ids:
+            hidden_excluded += 1
+            continue
         if is_informational_title(competition.get("title")):
             informational_excluded += 1
             continue
@@ -647,6 +653,7 @@ def recommendation_pool(
         "informational_excluded": informational_excluded,
         "stale_unknown_excluded": stale_unknown_excluded,
         "eligibility_excluded": eligibility_excluded,
+        "hidden_excluded": hidden_excluded,
         "min_real_active": min_real,
         "limit": limit,
     }
